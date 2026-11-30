@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using AthloTrack.Core.Auth;
 using AthloTrack.Core.Data;
@@ -109,14 +110,6 @@ public partial class AthletesViewModel : ViewModelBase, IRefreshable
                 Athletes.Add(new AthleteListItemViewModel(a));
             }
 
-            // Photos fill in after the names are on screen.
-            foreach (var item in Athletes)
-            {
-                if (item.ProfileImagePath is not null)
-                {
-                    item.Photo = await _avatars.GetAsync(item.ProfileImagePath);
-                }
-            }
         }
         catch (Exception ex)
         {
@@ -127,5 +120,18 @@ public partial class AthletesViewModel : ViewModelBase, IRefreshable
             _hasLoaded = true;
             IsLoading = false;
         }
+
+        // Photos fill in after the names are on screen, all at once.
+        await Task.WhenAll(Athletes.ToList().Where(i => i.ProfileImagePath is not null).Select(async item =>
+        {
+            try
+            {
+                item.Photo = await _avatars.GetAsync(item.ProfileImagePath);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AthloTrack] athlete photo: {ex.Message}");
+            }
+        }));
     }
 }

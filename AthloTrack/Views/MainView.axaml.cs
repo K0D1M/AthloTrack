@@ -450,6 +450,11 @@ public partial class MainView : ContentPage
                 ShowFormFill(copyId, back: GoHome);
                 return;
             }
+            if (notification?.RelatedAthleteFileId is { } fileId)
+            {
+                ShowAthleteProfile(notification.AthleteId, back: GoHome, focusFileId: fileId);
+                return;
+            }
         }
         catch (Exception ex)
         {
@@ -475,6 +480,7 @@ public partial class MainView : ContentPage
         {
             if (n.RelatedWorkoutId is { } workoutId) OpenWorkout(n.AthleteId, workoutId);
             else if (n.RelatedFormAssignmentId is { } copyId) ShowFormFill(copyId, back: GoHome);
+            else if (n.RelatedAthleteFileId is { } fileId) ShowAthleteProfile(n.AthleteId, back: GoHome, focusFileId: fileId);
         };
         vm.OpenFormRequested += copyId => ShowFormFill(copyId, back: GoHome);
         vm.OpenFormsRequested += () => ShowForms(back: GoHome, showCompleted: true);
@@ -591,9 +597,10 @@ public partial class MainView : ContentPage
     }
 
     /// <param name="back">Back to the page the profile was opened from (Αθλητές or Ημερολόγιο).</param>
-    private void ShowAthleteProfile(Guid athleteId, Action back, Guid? focusWorkoutId = null, Guid? focusMeasurementId = null)
+    private void ShowAthleteProfile(Guid athleteId, Action back, Guid? focusWorkoutId = null, Guid? focusMeasurementId = null,
+        Guid? focusFileId = null)
     {
-        var profile = Resolve<AthleteProfileViewModelFactory>().Create(athleteId, focusWorkoutId, focusMeasurementId);
+        var profile = Resolve<AthleteProfileViewModelFactory>().Create(athleteId, focusWorkoutId, focusMeasurementId, focusFileId);
         void Return() => ShowAthleteProfile(athleteId, back);
         profile.AddMeasurementRequested += id => OnAddMeasurement(id, Return);
         profile.AddWorkoutRequested += (id, name) => OnAddWorkout(id, name, Return);
@@ -603,7 +610,16 @@ public partial class MainView : ContentPage
         profile.AthleteDeleted += ShowAthletesList;
         profile.OpenFormRequested += copyId => ShowFormFill(copyId, Return);
         profile.OpenFormsRequested += () => ShowForms(back: Return);
+        profile.OpenFileRequested += file => ShowFile(file, Return);
         Show(profile, "Προφίλ αθλητή", back);
+    }
+
+    /// <summary>An Excel file from «Αρχεία», as a table.</summary>
+    private void ShowFile(AthloTrack.Core.Models.AthleteFile file, Action back)
+    {
+        var vm = new AthloTrack.ViewModels.Files.XlsxViewerViewModel(Resolve<AthloTrack.Core.Data.IAthleteFileRepository>(),
+            Resolve<AthloTrack.Core.Auth.SessionState>(), file);
+        Show(vm, "Αρχείο", back);
     }
 
     // Editors: Αποθήκευση, Άκυρο and back all return to where the editor was opened from

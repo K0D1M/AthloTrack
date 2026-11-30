@@ -103,6 +103,41 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
     /// <summary>The list as shown: headings with their workouts.</summary>
     public ObservableCollection<WorkoutGroup> Groups { get; } = new();
 
+    /// <summary>
+    /// How many workouts are shown at first, and added each time the list nears its end: a card
+    /// takes a moment to build, and a coach's history runs to hundreds of them.
+    /// </summary>
+    public const int Batch = 30;
+
+    /// <summary>The groups not shown yet (in order).</summary>
+    private readonly Queue<WorkoutGroup> _rest = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoreText))]
+    [NotifyCanExecuteChangedFor(nameof(ShowMoreCommand))]
+    public partial bool HasMore { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MoreText))]
+    public partial int RestCount { get; set; }
+
+    public string MoreText => RestCount == 1 ? "Ακόμη 1 προπόνηση" : $"Ακόμη {RestCount} προπονήσεις";
+
+    /// <summary>The next workouts (whole days/groups, at least <see cref="Batch"/>).</summary>
+    [RelayCommand(CanExecute = nameof(HasMore))]
+    private void ShowMore()
+    {
+        var added = 0;
+        while (_rest.Count > 0 && added < Batch)
+        {
+            var group = _rest.Dequeue();
+            Groups.Add(group);
+            added += group.Items.Count;
+        }
+        RestCount = _rest.Sum(g => g.Items.Count);
+        HasMore = _rest.Count > 0;
+    }
+
     /// <summary>The coach's athletes, A–Ω, for «Νέο ασκησιολόγιο».</summary>
     public ObservableCollection<AthleteChoice> Athletes { get; } = new();
 
@@ -267,6 +302,7 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
         shown.Sort(order);
 
         Groups.Clear();
+        _rest.Clear();
         string? key = null;
         List<WorkoutListItemViewModel>? items = null;
         foreach (var w in shown)
@@ -285,10 +321,11 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
             {
                 key = k;
                 items = new List<WorkoutListItemViewModel>();
-                Groups.Add(new WorkoutGroup(title, sub, isToday, items));
+                _rest.Enqueue(new WorkoutGroup(title, sub, isToday, items));
             }
             items!.Add(w);
         }
+        ShowMore(); // the first batch
 
         var todayCount = WorkoutPrograms.Count(w => w.Program.TargetDate == today && !w.Program.IsCancelled);
         SummaryText = $"Σήμερα: {todayCount} {(todayCount == 1 ? "προπόνηση" : "προπονήσεις")}";
@@ -477,7 +514,10 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
         ErrorMessage = null;
         try
         {
-            var athletes = await _athletes.GetAllAsync();
+            // Both lists at once (one wait instead of two).
+            var athletesTask = _athletes.GetAllAsync();
+            var programsTask = _workouts.GetAllAsync();
+            var athletes = await athletesTask;
             var names = new Dictionary<Guid, string>();
             var withLogin = new HashSet<Guid>();
             foreach (var a in athletes)
@@ -488,7 +528,7 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
             Athletes.Clear();
             foreach (var a in athletes.OrderBy(a => a.FullName, GreekNames)) Athletes.Add(new AthleteChoice(a.Id, a.FullName));
 
-            var programs = await _workouts.GetAllAsync();
+            var programs = await programsTask;
             var today = Today();
             WorkoutPrograms.Clear();
             foreach (var p in programs)

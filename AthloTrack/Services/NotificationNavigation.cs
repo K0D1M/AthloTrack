@@ -32,14 +32,14 @@ public static class NotificationNavigation
     {
         if (type is not ("new_workout" or "workout_updated" or "workout_completed" or "workout_not_completed" or "workout_reminder"
             or "workout_accepted" or "workout_declined" or "workout_cancelled" or "workout_restored"
-            or "new_form" or "form_submitted")) return;
+            or "new_form" or "form_submitted" or "new_file")) return;
         var ids = (notificationIds ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => Guid.TryParse(s, out var id) ? id : (Guid?)null)
             .OfType<Guid>()
             .ToList();
-        // A form opens its own page (MainView looks it up); without one, Πρόσφατα.
-        _pending = new Request(type is "new_form" or "form_submitted" ? HomeSection : WorkoutsSection, ids);
+        // A form or a file opens its own page (MainView looks it up); without one, Πρόσφατα.
+        _pending = new Request(type is "new_form" or "form_submitted" or "new_file" ? HomeSection : WorkoutsSection, ids);
         Requested?.Invoke();
     }
 

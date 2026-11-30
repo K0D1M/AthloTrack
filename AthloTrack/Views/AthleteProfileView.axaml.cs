@@ -18,6 +18,11 @@ public partial class AthleteProfileView : UserControl, IHandlesBack
             vm.CancelConfirmCommand.Execute(null);
             return true;
         }
+        if (DataContext is AthleteProfileViewModel { IsFileSheetOpen: true } sheet)
+        {
+            sheet.CloseFileSheetCommand.Execute(null);
+            return true;
+        }
         if (!AddMenu.IsVisible) return false;
         ShowAddMenu(false);
         return true;
@@ -147,6 +152,39 @@ public partial class AthleteProfileView : UserControl, IHandlesBack
     {
         ShowAddMenu(false);
         (DataContext as AthleteProfileViewModel)?.AddMeasurementCommand.Execute(null);
+    }
+
+    /// <summary>«Προσθήκη αρχείου»: pick an .xlsx (phone, browser or PC) and hand it to the view model.</summary>
+    private async void OnAddFile(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not AthleteProfileViewModel vm || TopLevel.GetTopLevel(this) is not { } top) return;
+        try
+        {
+            var files = await top.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+            {
+                Title = "Αρχείο Excel",
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new Avalonia.Platform.Storage.FilePickerFileType("Excel (.xlsx)")
+                    {
+                        Patterns = ["*.xlsx"],
+                        MimeTypes = [AthloTrack.Core.Data.AthleteFileRepository.ContentType],
+                    },
+                ],
+            });
+            if (files.Count == 0) return;
+            await using var stream = await files[0].OpenReadAsync();
+            // Phone and browser streams can't seek: copy first.
+            using var copy = new System.IO.MemoryStream();
+            await stream.CopyToAsync(copy);
+            vm.FilePicked(files[0].Name, copy.ToArray());
+        }
+        catch (Exception ex)
+        {
+            // async void: never let a picker error take the app down.
+            vm.FilesError = $"Το αρχείο δεν άνοιξε: {ex.Message}";
+        }
     }
 
     private void OnAddWorkout(object? sender, RoutedEventArgs e)

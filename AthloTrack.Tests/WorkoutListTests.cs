@@ -166,4 +166,31 @@ public sealed class WorkoutListTests
     [InlineData("1. Πιέσεις", "Πιέσεις")]
     public void The_preview_is_the_first_line_without_markup(string content, string preview) =>
         Assert.Equal(preview, WorkoutListItemViewModel.PreviewOf(content));
+
+    [Fact]
+    public async Task A_long_history_is_shown_in_batches_as_the_list_is_scrolled()
+    {
+        // 100 workouts, one a day: the screen builds the first 30, then 30 more at a time.
+        for (var d = 0; d < 100; d++) Add(_maria, -d, $"μέρα {d}");
+        var vm = await LoadAsync(Sessions.Coach(Guid.NewGuid()));
+        int Shown() => vm.Groups.Sum(g => g.Items.Count);
+
+        Assert.Equal(WorkoutsViewModel.Batch, Shown());
+        Assert.True(vm.HasMore);
+        Assert.Equal("Ακόμη 70 προπονήσεις", vm.MoreText);
+        Assert.Equal(100, vm.Filters.First().Count); // the counts are over all of them
+
+        vm.ShowMoreCommand.Execute(null);
+        Assert.Equal(60, Shown());
+        vm.ShowMoreCommand.Execute(null);
+        vm.ShowMoreCommand.Execute(null);
+        Assert.Equal(100, Shown());
+        Assert.False(vm.HasMore);
+        Assert.False(vm.ShowMoreCommand.CanExecute(null));
+
+        // A search starts again from its first batch.
+        vm.SearchText = "μέρα 9";
+        Assert.Equal(11, Shown()); // μέρα 9, 90–99
+        Assert.False(vm.HasMore);
+    }
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:files="using:AthloTrack.ViewModels.Files"
              xmlns:vm="using:AthloTrack.ViewModels"
              xmlns:models="using:AthloTrack.Core.Models"
              xmlns:controls="using:AthloTrack.Views.Controls"
@@ -392,6 +393,59 @@
                     </ItemsControl>
                 </StackPanel>
 
+                <!-- «Αρχεία»: Excel files from the coach -->
+                <StackPanel Spacing="8" IsVisible="{Binding ShowFilesSection}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="Αρχεία" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <!-- Coach: send this athlete an Excel file -->
+                        <Button Grid.Column="1" IsVisible="{Binding CanEdit}" Click="OnAddFile"
+                                Height="40" CornerRadius="20" Padding="14,0" VerticalContentAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource PlusIcon}" Width="16" Height="16" />
+                                <TextBlock Text="Προσθήκη αρχείου" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                    <TextBlock Text="{Binding FilesMessage}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource SuccessBrush}"
+                               IsVisible="{Binding FilesMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding FilesError}" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource DangerBrush}"
+                               IsVisible="{Binding FilesError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="Δεν του έχεις στείλει αρχείο. Στείλε ένα Excel (.xlsx): το βλέπει μέσα στην εφαρμογή."
+                               IsVisible="{Binding !HasFiles}" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedTextBrush}" />
+                    <ItemsControl ItemsSource="{Binding Files}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="files:AthleteFileItem">
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                                    <Button Classes="formrow"
+                                            Command="{Binding $parent[ItemsControl].((vm:AthleteProfileViewModel)DataContext).OpenFileCommand}"
+                                            CommandParameter="{Binding}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <PathIcon Data="{StaticResource FileExcelIcon}" Width="22" Height="22" Margin="0,0,12,0"
+                                                      Foreground="#1D6F42" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Details}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2" Classes="pill" Margin="8,0,0,0" IsVisible="{Binding ShowStatus}"
+                                                    Classes.done="{Binding !IsNew}" Classes.pending="{Binding IsNew}">
+                                                <TextBlock Text="{Binding StatusText}" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                    <Button Grid.Column="1" Classes="fileaction" Margin="6,0,0,0" VerticalAlignment="Center"
+                                            IsVisible="{Binding ForCoach}" ToolTip.Tip="Διαγραφή"
+                                            Command="{Binding $parent[ItemsControl].((vm:AthleteProfileViewModel)DataContext).DeleteFileCommand}"
+                                            CommandParameter="{Binding}">
+                                        <PathIcon Data="{StaticResource DeleteIcon}" Width="18" Height="18"
+                                                  Foreground="{DynamicResource MutedTextBrush}" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
                 <!-- Measurements -->
                 <TextBlock Text="Μετρήσεις" FontSize="18" FontWeight="SemiBold" />
                 <!-- First load: rows shaped like the measurements -->
@@ -650,6 +704,31 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- «Προσθήκη αρχείου»: the picked file, its title, «Αποστολή» -->
+        <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsFileSheetOpen}">
+            <Button Grid.RowSpan="2" Classes="backdrop" Command="{Binding CloseFileSheetCommand}" />
+            <Border Grid.Row="1" Background="{DynamicResource CardBrush}" CornerRadius="20,20,0,0" Padding="20,10,20,20">
+                <StackPanel Spacing="10">
+                    <Border Width="40" Height="4" CornerRadius="2" Background="{DynamicResource DividerBrush}"
+                            HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding FullName, StringFormat='Αρχείο για {0}'}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource FileExcelIcon}" Width="18" Height="18" Foreground="#1D6F42" />
+                        <TextBlock Text="{Binding PickedFileText}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedTextBrush}" />
+                    </StackPanel>
+                    <TextBox Text="{Binding FileTitle}" PlaceholderText="Τίτλος" MaxLength="120" />
+                    <TextBlock Text="Παίρνει ειδοποίηση και το βλέπει μέσα στην εφαρμογή." FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource MutedTextBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Classes="dialog" Content="Άκυρο" Command="{Binding CloseFileSheetCommand}" />
+                        <Button Classes="dialog primary" Content="Αποστολή" Command="{Binding SendFileCommand}" />
+                    </StackPanel>
+                    <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsSendingFile}" />
                 </StackPanel>
             </Border>
         </Grid>

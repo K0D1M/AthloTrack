@@ -1,0 +1,77 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:files="using:AthloTrack.ViewModels.Files"
+             xmlns:controls="using:AthloTrack.Views.Controls"
+             x:Class="AthloTrack.Views.Files.XlsxViewerView"
+             x:DataType="files:XlsxViewerViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.zoom">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.zoom:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource TintBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- An Excel file from «Αρχεία»: title and zoom, a tab per sheet, the sheet as Excel shows it -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+        <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="16,8,8,8">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                <PathIcon Data="{StaticResource FileExcelIcon}" Width="22" Height="22" Foreground="#1D6F42" Margin="0,0,10,0" />
+                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="2" Classes="zoom" Command="{Binding ZoomOutCommand}" ToolTip.Tip="Σμίκρυνση">
+                    <PathIcon Data="{StaticResource MinusIcon}" Width="18" Height="18" />
+                </Button>
+                <TextBlock Grid.Column="3" Text="{Binding ZoomText}" FontSize="13" MinWidth="44" TextAlignment="Center"
+                           VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" />
+                <Button Grid.Column="4" Classes="zoom" Command="{Binding ZoomInCommand}" ToolTip.Tip="Μεγέθυνση">
+                    <PathIcon Data="{StaticResource PlusIcon}" Width="18" Height="18" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Sheets -->
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                      IsVisible="{Binding HasSeveralSheets}">
+            <ItemsControl ItemsSource="{Binding Tabs}" Margin="12,8">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="files:SheetTab">
+                        <Button Classes="chip" Classes.selected="{Binding IsSelected}" Content="{Binding Name}"
+                                Command="{Binding $parent[ItemsControl].((files:XlsxViewerViewModel)DataContext).SelectSheetCommand}"
+                                CommandParameter="{Binding}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="2" Text="{Binding TruncatedText}" IsVisible="{Binding IsTruncated}" FontSize="12" Margin="16,6"
+                   TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" />
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="3" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                      Background="White">
+            <controls:SheetGrid x:Name="Grid" Sheet="{Binding SelectedSheet}" Zoom="{Binding Zoom}"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" />
+        </ScrollViewer>
+
+        <TextBlock Grid.Row="3" Text="Το φύλλο είναι κενό." IsVisible="{Binding IsSheetEmpty}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#666666" />
+
+        <!-- Loading, and what went wrong -->
+        <ProgressBar Grid.Row="3" IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+        <StackPanel Grid.Row="3" Spacing="12" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" TextAlignment="Center" Foreground="#B3261E" MaxWidth="340" />
+            <Button Classes="primary" HorizontalAlignment="Center" Content="Ξανά" Command="{Binding RetryCommand}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

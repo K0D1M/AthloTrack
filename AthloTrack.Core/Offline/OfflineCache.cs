@@ -36,6 +36,7 @@ public sealed class Saved<T>
 [JsonSerializable(typeof(Saved<WorkoutProgram>))]
 [JsonSerializable(typeof(Saved<Measurement>))]
 [JsonSerializable(typeof(Saved<MeasurementField>))]
+[JsonSerializable(typeof(Saved<AthleteFile>))]
 [JsonSerializable(typeof(List<PendingAnswer>))]
 internal partial class OfflineJsonContext : JsonSerializerContext
 {
@@ -85,6 +86,43 @@ public sealed class OfflineCache
 
     public void SaveFields(IEnumerable<MeasurementField> items) => SaveList("fields", items, OfflineJsonContext.Default.SavedMeasurementField);
     public Saved<MeasurementField>? LoadFields() => LoadList("fields", OfflineJsonContext.Default.SavedMeasurementField);
+
+    // ---- «Αρχεία»: the list per athlete, and the files opened once ----
+
+    public void SaveFiles(Guid athleteId, IEnumerable<AthleteFile> items) =>
+        SaveList($"files-{athleteId:N}", items, OfflineJsonContext.Default.SavedAthleteFile);
+    public Saved<AthleteFile>? LoadFiles(Guid athleteId) => LoadList($"files-{athleteId:N}", OfflineJsonContext.Default.SavedAthleteFile);
+
+    public void SaveFileContent(Guid fileId, byte[] content)
+    {
+        if (User is not { } u || !Enabled) return;
+        try
+        {
+            _store.Write(Key(u, $"file-{fileId:N}"), Convert.ToBase64String(content));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AthloTrack] offline copy of a file not saved: {ex.Message}");
+        }
+    }
+
+    public byte[]? LoadFileContent(Guid fileId)
+    {
+        if (User is not { } u) return null;
+        try
+        {
+            return _store.Read(Key(u, $"file-{fileId:N}")) is { } text ? Convert.FromBase64String(text) : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    public void DeleteFileContent(Guid fileId)
+    {
+        if (User is { } u) _store.Delete(Key(u, $"file-{fileId:N}"));
+    }
 
     // ---- answers waiting to be sent ----
 

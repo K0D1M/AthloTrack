@@ -48,4 +48,16 @@ public sealed class SessionRefreshTests
             Assert.NotNull(SupabaseClientFactory.ExpiresAt(Jwt($"{{\"n\":\"{name}\",\"exp\":1800000000}}")));
         }
     }
+
+    [Fact]
+    public async Task Requests_starting_together_share_one_client()
+    {
+        // Pages load their lists at once: a second client would have no session.
+        var factory = new SupabaseClientFactory(new SupabaseConfig { Url = "https://x.supabase.co", AnonKey = "k" });
+
+        var clients = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => factory.GetClientAsync()));
+
+        Assert.Single(clients.Distinct());
+        Assert.Same(clients[0], await factory.GetClientAsync());
+    }
 }

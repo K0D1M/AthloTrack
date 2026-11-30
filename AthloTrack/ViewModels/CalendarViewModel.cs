@@ -135,10 +135,14 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
         ErrorMessage = null;
         try
         {
-            var athletes = await _athletes.GetAllAsync();
+            // The lists don't depend on each other: asked for at once (one wait instead of three).
+            var athletesTask = _athletes.GetAllAsync();
+            var programsTask = _workouts.GetAllAsync();
+            var measurementsTask = FetchMeasurementsAsync();
+            var athletes = await athletesTask;
             var byId = athletes.ToDictionary(a => a.Id);
 
-            var programs = await _workouts.GetAllAsync();
+            var programs = await programsTask;
             Entries.Clear();
             // Within a day: timed workouts first, by time.
             foreach (var p in programs.OrderBy(p => p.TargetDate).ThenBy(p => p.StartTime ?? TimeOnly.MaxValue))
@@ -150,7 +154,7 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
                     completed: p.IsCompleted ? true : p.IsNotCompleted ? false : null, workoutId: p.Id));
             }
 
-            await LoadMeasurementsAsync(byId);
+            ShowMeasurements(await measurementsTask, byId);
 
             // A reload (back from a workout) keeps the month and the day that were shown.
             ShowMonth(_month, _selectedDay?.Date);
@@ -165,18 +169,21 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
             IsLoading = false;
         }
 
-        // Photos last: one download per athlete, shared by all of their entries.
-        foreach (var group in Entries.Concat(MeasurementEntries).Where(e => e.ProfileImagePath is not null).GroupBy(e => e.ProfileImagePath))
-        {
-            var photo = await _avatars.GetAsync(group.Key);
-            foreach (var entry in group) entry.Photo = photo;
-        }
+        // Photos last: one download per athlete, shared by all of their entries, all at once.
+        await Task.WhenAll(Entries.Concat(MeasurementEntries).Where(e => e.ProfileImagePath is not null)
+            .GroupBy(e => e.ProfileImagePath)
+            .Select(async group =>
+            {
+                var photo = await _avatars.GetAsync(group.Key);
+                foreach (var entry in group) entry.Photo = photo;
+            }));
     }
 
-    private async Task LoadMeasurementsAsync(Dictionary<Guid, AthloTrack.Core.Models.Athlete> athletes)
+    /// <summary>The measurements and, when they have custom values, the fields' names. Never throws.</summary>
+    private async Task<(System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.Measurement> Items,
+        System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.MeasurementField> Fields)> FetchMeasurementsAsync()
     {
-        MeasurementEntries.Clear();
-        if (_measurements is null) return;
+        if (_measurements is null) return ([], []);
 
         System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.Measurement> measurements;
         try
@@ -187,7 +194,7 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
         {
             // 021 not run yet, or offline: the workouts still show.
             Console.WriteLine($"[AthloTrack] calendar measurements failed to load: {ex.Message}");
-            return;
+            return ([], []);
         }
 
         System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.MeasurementField> fields = [];
@@ -196,7 +203,15 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
             try { fields = await _fields.GetAllAsync(); }
             catch (Exception ex) { Console.WriteLine($"[AthloTrack] measurement fields failed to load: {ex.Message}"); }
         }
+        return (measurements, fields);
+    }
 
+    private void ShowMeasurements((System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.Measurement> Items,
+        System.Collections.Generic.IReadOnlyList<AthloTrack.Core.Models.MeasurementField> Fields) loaded,
+        Dictionary<Guid, AthloTrack.Core.Models.Athlete> athletes)
+    {
+        MeasurementEntries.Clear();
+        var (measurements, fields) = loaded;
         foreach (var m in measurements.OrderBy(m => m.MeasuredAt).ThenBy(m => m.CreatedAt))
         {
             athletes.TryGetValue(m.AthleteId, out var athlete);

@@ -16,6 +16,7 @@ public sealed class AthleteProfileViewModelFactory
     private readonly AthloTrack.Services.WorkoutAnswerSettings _answerSettings;
     private readonly IMeasurementFieldRepository _fields;
     private readonly IFormRepository _forms;
+    private readonly IAthleteFileRepository _files;
 
     public AthleteProfileViewModelFactory(
         IAthleteRepository athletes,
@@ -26,8 +27,10 @@ public sealed class AthleteProfileViewModelFactory
         CurrentUserViewModel currentUser,
         AthloTrack.Services.WorkoutAnswerSettings answerSettings,
         IMeasurementFieldRepository fields,
-        IFormRepository forms)
+        IFormRepository forms,
+        IAthleteFileRepository files)
     {
+        _files = files;
         _forms = forms;
         _answerSettings = answerSettings;
         _fields = fields;
@@ -41,7 +44,9 @@ public sealed class AthleteProfileViewModelFactory
 
     /// <param name="focusWorkoutId">Opened from a notification: show this workout.</param>
     /// <param name="focusMeasurementId">Opened from Ημερολόγιο: show this measurement.</param>
-    public AthleteProfileViewModel Create(Guid athleteId, Guid? focusWorkoutId = null, Guid? focusMeasurementId = null) =>
+    /// <param name="focusFileId">Opened from a «νέο αρχείο» notification: open this file.</param>
+    public AthleteProfileViewModel Create(Guid athleteId, Guid? focusWorkoutId = null, Guid? focusMeasurementId = null,
+        Guid? focusFileId = null) =>
         new(athleteId, _athletes, _measurements, _workouts, _session, _avatars, _currentUser, _answerSettings, focusWorkoutId, _fields, _forms,
-            focusMeasurementId);
+            focusMeasurementId, _files, focusFileId);
 }

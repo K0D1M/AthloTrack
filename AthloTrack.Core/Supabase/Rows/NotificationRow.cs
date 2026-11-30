@@ -28,6 +28,10 @@ public sealed class NotificationRow : BaseModel
     [Column("related_form_assignment_id", ignoreOnInsert: true, ignoreOnUpdate: true)]
     public Guid? RelatedFormAssignmentId { get; set; }
 
+    // 023: the «Αρχεία» file a new_file notification is about.
+    [Column("related_athlete_file_id", ignoreOnInsert: true, ignoreOnUpdate: true)]
+    public Guid? RelatedAthleteFileId { get; set; }
+
     [Column("is_read")]
     public bool IsRead { get; set; }
 

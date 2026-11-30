@@ -358,7 +358,7 @@
                                                                         <Border Classes="notifbadge"
                                                                                 Classes.done="{Binding IsDone}" Classes.notdone="{Binding IsNotDone}"
                                                                                 Classes.accepted="{Binding IsAccepted}" Classes.declined="{Binding IsDeclined}"
-                                                                                Classes.form="{Binding IsForm}" Classes.reminder="{Binding IsReminder}"
+                                                                                Classes.form="{Binding IsForm}" Classes.file="{Binding IsFile}" Classes.reminder="{Binding IsReminder}"
                                                                                 Classes.cancelled="{Binding IsCancelled}" Classes.restored="{Binding IsRestored}">
                                                                             <PathIcon />
                                                                         </Border>
@@ -572,7 +572,8 @@
                         </Border>
 
                         <controls:PullRefresh Grid.Row="1">
-                        <ScrollViewer>
+                        <!-- The list shows 30 workouts at first and adds more near its end (a card takes a moment to build) -->
+                        <ScrollViewer controls:LoadMoreOnScroll.Command="{Binding ShowMoreCommand}">
                             <StackPanel Margin="16,0,16,96">
                                 <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
                                            Margin="0,12,0,0"
@@ -813,6 +814,10 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <!-- The rest of a long list: added on its own while scrolling; the button for a mouse or a short screen -->
+                                <Button Classes="chip" HorizontalAlignment="Center" Margin="0,16,0,0" IsVisible="{Binding HasMore}"
+                                        Command="{Binding ShowMoreCommand}" Content="{Binding MoreText}" />
                             </StackPanel>
                         </ScrollViewer>
                         </controls:PullRefresh>

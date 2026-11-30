@@ -64,6 +64,7 @@ public sealed class NotificationRepository : INotificationRepository
         Message = r.Message,
         RelatedWorkoutId = r.RelatedWorkoutId,
         RelatedFormAssignmentId = r.RelatedFormAssignmentId,
+        RelatedAthleteFileId = r.RelatedAthleteFileId,
         IsRead = r.IsRead,
         CreatedAt = r.CreatedAt,
     };

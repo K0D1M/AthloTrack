@@ -43,6 +43,9 @@ public static class CoreServiceRegistration
         services.AddSingleton<IWorkoutRepository>(sp => sp.GetRequiredService<CachedWorkoutRepository>());
         services.AddSingleton<IWorkoutTemplateRepository, WorkoutTemplateRepository>();
         services.AddSingleton<IFormRepository, FormRepository>();
+        services.AddSingleton<AthleteFileRepository>();
+        services.AddSingleton<IAthleteFileRepository>(sp => new CachedAthleteFileRepository(
+            sp.GetRequiredService<AthleteFileRepository>(), sp.GetRequiredService<OfflineCache>(), sp.GetRequiredService<OfflineState>()));
         services.AddSingleton<INotificationRepository, NotificationRepository>();
         services.AddSingleton<IAvatarService, AvatarService>();
         services.AddSingleton<IAdminRepository, AdminRepository>();

@@ -148,10 +148,14 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
         if (_forms is null) return;
         try
         {
-            var copies = await _forms.GetAllAssignmentsAsync();
+            // All three at once (one wait instead of three).
+            var copiesTask = _forms.GetAllAssignmentsAsync();
+            var formsTask = _forms.GetFormsAsync();
+            var athletesTask = _athletes.GetAllAsync();
+            var copies = await copiesTask;
             if (copies.Count == 0) return;
-            var titles = (await _forms.GetFormsAsync()).ToDictionary(f => f.Id, f => f.Title);
-            var names = (await _athletes.GetAllAsync()).ToDictionary(a => a.Id, a => a.FullName);
+            var titles = (await formsTask).ToDictionary(f => f.Id, f => f.Title);
+            var names = (await athletesTask).ToDictionary(a => a.Id, a => a.FullName);
             RecentForms.Clear();
             foreach (var c in copies.Where(c => c.SubmittedAt is not null && titles.ContainsKey(c.FormId))
                          .OrderByDescending(c => c.SubmittedAt).Take(3))
@@ -174,8 +178,10 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
         if (_forms is null || _session.ProfileId is not { } athleteId) return;
         try
         {
-            var copies = await _forms.GetAssignmentsForAthleteAsync(athleteId);
-            var forms = await _forms.GetFormsAsync(); // only the ones sent to this athlete
+            var copiesTask = _forms.GetAssignmentsForAthleteAsync(athleteId);
+            var formsTask = _forms.GetFormsAsync(); // only the ones sent to this athlete
+            var copies = await copiesTask;
+            var forms = await formsTask;
             OpenForms.Clear();
             foreach (var c in copies)
             {
@@ -282,12 +288,15 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
         {
             if (_session.Role == UserRole.Athlete && _session.ProfileId is { } athleteId)
             {
+                // The notifications and the coach at once.
+                var athleteUnreadTask = _notifications.GetUnreadForAthleteAsync(athleteId);
+                var coachTask = _session.CoachId is { } coachId ? _coaches.GetByIdAsync(coachId) : Task.FromResult<Coach?>(null);
                 Notifications.Clear();
-                foreach (var n in await _notifications.GetUnreadForAthleteAsync(athleteId))
+                foreach (var n in await athleteUnreadTask)
                     Notifications.Add(n);
 
                 string? coachName = null, coachPhoto = null;
-                if (_session.CoachId is { } coachId && await _coaches.GetByIdAsync(coachId) is { } coach)
+                if (await coachTask is { } coach)
                 {
                     CoachName = coach.FullName;
                     CoachInitial = coach.FullName.Length > 0 ? coach.FullName.Substring(0, 1).ToUpperInvariant() : "?";
@@ -302,14 +311,19 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
             }
 
             // Coach: e.g. "Ο/Η ... ολοκλήρωσε το ασκησιολόγιο".
+            // The notifications and the athletes at once.
+            var unreadTask = _notifications.GetUnreadForCoachAsync();
+            var athletesTask = _athletes.GetAllAsync();
             Notifications.Clear();
-            foreach (var n in await _notifications.GetUnreadForCoachAsync())
+            foreach (var n in await unreadTask)
                 Notifications.Add(n);
             // A coach's notifications are about an athlete: their name and photo.
-            var athletes = (await _athletes.GetAllAsync()).ToDictionary(a => a.Id);
+            var list = await athletesTask;
+            var athletes = list.ToDictionary(a => a.Id);
             ShowNotifications(n => athletes.TryGetValue(n.AthleteId, out var a) ? (a.FullName, a.ProfileImagePath) : (null, null));
 
-            var athlete = await _athletes.GetMostRecentAsync();
+            // The most recently updated athlete: from the list already here (no extra request).
+            var athlete = list.MaxBy(a => a.UpdatedAt);
             if (athlete is not null)
             {
                 RecentAthleteName = athlete.FullName;

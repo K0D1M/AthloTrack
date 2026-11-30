@@ -357,6 +357,8 @@
     <Style Selector="Border.notifbadge.declined PathIcon"><Setter Property="Data" Value="{StaticResource CancelIcon}" /></Style>
     <Style Selector="Border.notifbadge.form"><Setter Property="Background" Value="#00695C" /></Style>
     <Style Selector="Border.notifbadge.form PathIcon"><Setter Property="Data" Value="{StaticResource FormIcon}" /></Style>
+    <Style Selector="Border.notifbadge.file"><Setter Property="Background" Value="#1D6F42" /></Style>
+    <Style Selector="Border.notifbadge.file PathIcon"><Setter Property="Data" Value="{StaticResource FileExcelIcon}" /></Style>
     <Style Selector="Border.notifbadge.reminder"><Setter Property="Background" Value="#B45309" /></Style>
     <Style Selector="Border.notifbadge.reminder PathIcon"><Setter Property="Data" Value="{StaticResource BellRingIcon}" /></Style>
     <Style Selector="Border.notifbadge.cancelled"><Setter Property="Background" Value="#5B6573" /></Style>
@@ -386,5 +388,18 @@
     </Style>
     <Style Selector="Border.measureitem.focused">
         <Setter Property="Background" Value="{DynamicResource TintStrongBrush}" />
+    </Style>
+    <!-- «Αρχεία»: the delete button beside a file (coach) -->
+    <Style Selector="Button.fileaction">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.fileaction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource TintBrush}" />
     </Style>
 </Styles>

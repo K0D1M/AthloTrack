@@ -41,7 +41,7 @@ public sealed partial class NotificationItem : ObservableObject
     /// <summary>«σήμερα 18:42», «χθες 21:10», «07/10 18:32».</summary>
     public string WhenText { get; }
 
-    /// <summary>The badge: done, notdone, accepted, declined, form, workout, reminder, cancelled, restored.</summary>
+    /// <summary>The badge: done, notdone, accepted, declined, form, file, workout, reminder, cancelled, restored.</summary>
     public string Kind { get; }
 
     // One is true: the badge's colour and icon (styles in Styles/Workouts.axaml).
@@ -50,6 +50,7 @@ public sealed partial class NotificationItem : ObservableObject
     public bool IsAccepted => Kind == "accepted";
     public bool IsDeclined => Kind == "declined";
     public bool IsForm => Kind == "form";
+    public bool IsFile => Kind == "file";
     public bool IsWorkout => Kind == "workout";
     public bool IsReminder => Kind == "reminder";
     public bool IsCancelled => Kind == "cancelled";
@@ -62,6 +63,7 @@ public sealed partial class NotificationItem : ObservableObject
         "workout_accepted" => "accepted",
         "workout_declined" => "declined",
         "new_form" or "form_submitted" => "form",
+        "new_file" => "file",
         "workout_reminder" => "reminder",
         "workout_cancelled" => "cancelled",
         "workout_restored" => "restored",

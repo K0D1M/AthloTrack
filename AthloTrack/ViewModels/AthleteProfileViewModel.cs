@@ -48,8 +48,12 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
         Guid? focusWorkoutId = null,
         IMeasurementFieldRepository? fields = null,
         IFormRepository? forms = null,
-        Guid? focusMeasurementId = null)
+        Guid? focusMeasurementId = null,
+        IAthleteFileRepository? files = null,
+        Guid? focusFileId = null)
     {
+        _files = files;
+        _focusFileId = focusFileId;
         _athleteId = athleteId;
         _focusMeasurementId = focusMeasurementId;
         _fields = fields;
@@ -64,6 +68,7 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
         _currentUser = currentUser;
         _ = LoadAsync();
         _ = LoadFormsAsync();
+        _ = LoadFilesAsync();
     }
 
     private readonly IFormRepository? _forms;
@@ -170,6 +175,164 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
         {
             // 018 not run yet, or offline: no section.
             Console.WriteLine($"[AthloTrack] Profile forms: {ex.Message}");
+        }
+    }
+
+    // ---- «Αρχεία»: Excel files from the coach ----
+
+    private readonly IAthleteFileRepository? _files;
+
+    /// <summary>Opened from a «νέο αρχείο» notification: open that file once the list is in.</summary>
+    private Guid? _focusFileId;
+
+    public ObservableCollection<AthloTrack.ViewModels.Files.AthleteFileItem> Files { get; } = new();
+
+    public bool HasFiles => Files.Count > 0;
+
+    private bool _filesAvailable;
+
+    /// <summary>The «Αρχεία» section: with files, or always for the coach (to add one).</summary>
+    public bool ShowFilesSection => HasFiles || (_session.IsCoach && _filesAvailable);
+
+    /// <summary>«Στάλθηκε το …» after adding one.</summary>
+    [ObservableProperty]
+    public partial string? FilesMessage { get; set; }
+
+    [ObservableProperty]
+    public partial string? FilesError { get; set; }
+
+    /// <summary>A file was tapped: the viewer opens.</summary>
+    public event Action<AthleteFile>? OpenFileRequested;
+
+    [RelayCommand]
+    private void OpenFile(AthloTrack.ViewModels.Files.AthleteFileItem? item)
+    {
+        if (item is not null) OpenFileRequested?.Invoke(item.File);
+    }
+
+    /// <summary>The viewer marked it read: the «Νέο» goes here too.</summary>
+    public void FileRead(AthleteFile file)
+    {
+        foreach (var item in Files)
+            if (item.File.Id == file.Id) item.ReadAt = file.ReadAt;
+    }
+
+    // Coach: picked a file → a sheet with its title → «Αποστολή».
+
+    private (string Name, byte[] Content)? _pickedFile;
+
+    [ObservableProperty]
+    public partial bool IsFileSheetOpen { get; set; }
+
+    [ObservableProperty]
+    public partial string FileTitle { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PickedFileText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendFileCommand))]
+    public partial bool IsSendingFile { get; set; }
+
+    /// <summary>The view's file picker hands over the chosen .xlsx.</summary>
+    public void FilePicked(string fileName, byte[] content)
+    {
+        FilesMessage = null;
+        FilesError = null;
+        try
+        {
+            AthleteFileRepository.Check(content);
+        }
+        catch (AthleteFileException ex)
+        {
+            FilesError = ex.Message;
+            return;
+        }
+        _pickedFile = (fileName, content);
+        FileTitle = AthleteFileRepository.TitleFrom(fileName);
+        PickedFileText = $"{fileName} · {AthloTrack.ViewModels.Files.AthleteFileItem.Size(content.Length)}";
+        IsFileSheetOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseFileSheet()
+    {
+        IsFileSheetOpen = false;
+        _pickedFile = null;
+    }
+
+    private bool CanSendFile() => !IsSendingFile;
+
+    [RelayCommand(CanExecute = nameof(CanSendFile))]
+    private async Task SendFileAsync()
+    {
+        if (_files is null || _pickedFile is not { } picked) return;
+        IsSendingFile = true;
+        FilesError = null;
+        try
+        {
+            var file = await _files.AddAsync(_athleteId, FileTitle, picked.Name, picked.Content);
+            IsFileSheetOpen = false;
+            _pickedFile = null;
+            FilesMessage = $"Στάλθηκε το «{file.Title}». Ο αθλητής παίρνει ειδοποίηση.";
+            await LoadFilesAsync();
+        }
+        catch (Exception ex)
+        {
+            IsFileSheetOpen = false;
+            FilesError = ex.Message;
+        }
+        finally
+        {
+            IsSendingFile = false;
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteFile(AthloTrack.ViewModels.Files.AthleteFileItem? item)
+    {
+        if (_files is null || item is null || !_session.IsCoach) return;
+        Ask($"Διαγραφή του αρχείου «{item.Title}»; Ο αθλητής δεν θα το βλέπει πια.", async () =>
+        {
+            FilesMessage = null;
+            FilesError = null;
+            try
+            {
+                await _files.DeleteAsync(item.File);
+                Files.Remove(item);
+                OnPropertyChanged(nameof(HasFiles));
+                OnPropertyChanged(nameof(ShowFilesSection));
+            }
+            catch (Exception ex)
+            {
+                FilesError = ex.Message;
+            }
+        });
+    }
+
+    private async Task LoadFilesAsync()
+    {
+        if (_files is null) return;
+        try
+        {
+            var files = await _files.GetForAthleteAsync(_athleteId);
+            Files.Clear();
+            foreach (var f in files) Files.Add(new AthloTrack.ViewModels.Files.AthleteFileItem(f, _session.IsCoach));
+            _filesAvailable = true;
+            OnPropertyChanged(nameof(HasFiles));
+            OnPropertyChanged(nameof(ShowFilesSection));
+
+            if (_focusFileId is { } focus)
+            {
+                _focusFileId = null;
+                foreach (var f in files)
+                    if (f.Id == focus) OpenFileRequested?.Invoke(f);
+            }
+        }
+        catch (Exception ex)
+        {
+            // 023 not run yet, or offline without a copy: no section.
+            Console.WriteLine($"[AthloTrack] Profile files: {ex.Message}");
         }
     }
 
@@ -636,9 +799,14 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
     {
         IsLoading = true;
         ErrorMessage = null;
+        Task<byte[]?>? photoTask = null;
         try
         {
-            var athlete = await _athletes.GetByIdAsync(_athleteId);
+            // The athlete, the measurements (with their fields' names) and the workouts at once.
+            var athleteTask = _athletes.GetByIdAsync(_athleteId);
+            var measurementsTask = _measurements.GetForAthleteAsync(_athleteId);
+            var workoutsTask = _workouts.GetForAthleteAsync(_athleteId);
+            var athlete = await athleteTask;
             _athlete = athlete;
             if (athlete is not null)
             {
@@ -648,10 +816,11 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
                 if (athlete.HeightCm is { } h) bits.Add($"Ύψος: {h} cm");
                 if (athlete.DateOfBirth is { } dob) bits.Add($"Γεν.: {dob:dd/MM/yyyy}");
                 Subtitle = string.Join("  •  ", bits);
+                photoTask = _avatars.GetAsync(ProfileImagePath);
             }
 
             Measurements.Clear();
-            var loaded = await _measurements.GetForAthleteAsync(_athleteId);
+            var loaded = await measurementsTask;
             if (_fields is not null && loaded.Any(m => m.Extra.Count > 0))
             {
                 try
@@ -672,7 +841,7 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
             BuildChart();
 
             Workouts.Clear();
-            foreach (var w in await _workouts.GetForAthleteAsync(_athleteId))
+            foreach (var w in await workoutsTask)
                 Workouts.Add(w);
 
             // A reload (after an edit) keeps the months the user opened or closed.
@@ -716,8 +885,15 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
             IsLoading = false;
         }
 
-        // Photo last, so the page is usable while it downloads.
-        Photo = await _avatars.GetAsync(ProfileImagePath);
+        // The photo downloads alongside; the page is usable meanwhile.
+        try
+        {
+            Photo = await (photoTask ?? _avatars.GetAsync(ProfileImagePath));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AthloTrack] profile photo: {ex.Message}");
+        }
     }
 
     /// <summary>«Περιφέρεια μέσης: 82 cm» per custom value of a known field, in the fields' order.</summary>

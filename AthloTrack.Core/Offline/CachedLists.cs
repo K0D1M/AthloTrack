@@ -86,3 +86,59 @@ public sealed class CachedMeasurementFieldRepository(IMeasurementFieldRepository
     public Task<int> UsageAsync(Guid id) => inner.UsageAsync(id);
     public Task<int> DeleteAsync(Guid id) => inner.DeleteAsync(id);
 }
+
+/// <summary>«Αρχεία» with an offline copy: the list, and each file once it has been opened.</summary>
+public sealed class CachedAthleteFileRepository(IAthleteFileRepository inner, OfflineCache cache, OfflineState state) : IAthleteFileRepository
+{
+    public Task<IReadOnlyList<AthleteFile>> GetForAthleteAsync(Guid athleteId) =>
+        OfflineRead.ListAsync(() => inner.GetForAthleteAsync(athleteId), items => cache.SaveFiles(athleteId, items),
+            () => cache.LoadFiles(athleteId), state);
+
+    public async Task<byte[]> DownloadAsync(AthleteFile file)
+    {
+        try
+        {
+            var content = await inner.DownloadAsync(file);
+            cache.SaveFileContent(file.Id, content);
+            return content;
+        }
+        catch (Exception ex) when (OfflineState.IsNetworkError(ex))
+        {
+            return cache.LoadFileContent(file.Id)
+                ?? throw new OfflineException("Χωρίς σύνδεση στο internet. Το αρχείο ανοίγει χωρίς internet αφού το ανοίξεις μία φορά.", ex);
+        }
+    }
+
+    public async Task MarkReadAsync(Guid fileId)
+    {
+        try
+        {
+            await inner.MarkReadAsync(fileId);
+        }
+        catch (Exception ex) when (OfflineState.IsNetworkError(ex))
+        {
+            // Not sent offline: the «Νέο» dot stays until it's opened online.
+        }
+    }
+
+    public Task<AthleteFile> AddAsync(Guid athleteId, string title, string fileName, byte[] content) =>
+        NeedsInternet(() => inner.AddAsync(athleteId, title, fileName, content));
+
+    public async Task DeleteAsync(AthleteFile file)
+    {
+        await NeedsInternet(async () => { await inner.DeleteAsync(file); return true; });
+        cache.DeleteFileContent(file.Id);
+    }
+
+    private static async Task<T> NeedsInternet<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call();
+        }
+        catch (Exception ex) when (OfflineState.IsNetworkError(ex) && ex is not OfflineException)
+        {
+            throw new OfflineException(OfflineException.NeedsInternet, ex);
+        }
+    }
+}

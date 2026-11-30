@@ -13,7 +13,11 @@ public sealed class SupabaseClientFactory
     private readonly SupabaseConfig _config;
     private readonly ICredentialStore? _credentialStore;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly object _gate = new();
     private Client? _client;
+
+    /// <summary>The client being created: requests that start together wait for the same one.</summary>
+    private Task<Client>? _creating;
 
     public SupabaseClientFactory(SupabaseConfig config, ICredentialStore? credentialStore = null)
     {
@@ -29,9 +33,29 @@ public sealed class SupabaseClientFactory
     /// </summary>
     public async Task<Client> GetClientAsync()
     {
-        var client = _client ?? await CreateAsync();
+        var client = _client ?? await CreatingAsync();
         await EnsureFreshSessionAsync(client);
         return client;
+    }
+
+    /// <summary>
+    /// Pages load their lists at the same time; without this, each first request would create its
+    /// own client, and the session would be set on one of them only.
+    /// </summary>
+    private async Task<Client> CreatingAsync()
+    {
+        Task<Client> creating;
+        lock (_gate) creating = _creating ??= CreateAsync();
+        try
+        {
+            return await creating;
+        }
+        catch
+        {
+            // A failed start (no internet) is tried again by the next request.
+            lock (_gate) if (ReferenceEquals(_creating, creating)) _creating = null;
+            throw;
+        }
     }
 
     private async Task<Client> CreateAsync()
