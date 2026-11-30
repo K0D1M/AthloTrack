@@ -47,6 +47,88 @@ public partial class LoginViewModel : ObservableValidator
         {
             ErrorMessage = "Δεν έχει ρυθμιστεί το Supabase. Συμπληρώστε το Assets/supabase.config.json.";
         }
+
+        // The last user on this device: their photo and name, only the password to type.
+        if (preferences.Get(RememberEmailKey) is { Length: > 0 } email)
+        {
+            Email = email;
+            RememberedName = preferences.Get(RememberNameKey);
+            RememberedPhoto = DecodePhoto(preferences.Get(RememberPhotoKey));
+            IsReturning = true;
+        }
+    }
+
+    // ---- the remembered user («Καλώς ήρθες ξανά») ----
+
+    /// <summary>The email of the last sign-in on this device.</summary>
+    public const string RememberEmailKey = "login.remember.email";
+
+    /// <summary>Their name and photo (base64), saved by CurrentUserViewModel once loaded.</summary>
+    public const string RememberNameKey = "login.remember.name";
+
+    public const string RememberPhotoKey = "login.remember.photo";
+
+    /// <summary>Photos up to this size are kept for the login screen (a resized avatar is far smaller).</summary>
+    public const int MaxRememberedPhotoBytes = 300_000;
+
+    public string? RememberedName { get; }
+    public byte[]? RememberedPhoto { get; }
+
+    /// <summary>The card shows the remembered user: photo, «Καλώς ήρθες ξανά», the password only.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReturningSignIn), nameof(ShowsEmail), nameof(ShowsTitle))]
+    public partial bool IsReturning { get; set; }
+
+    public bool IsReturningSignIn => IsReturning && Step == LoginStep.SignIn;
+
+    /// <summary>The card's title row: not on the remembered user's card (the greeting is its title).</summary>
+    public bool ShowsTitle => !IsReturningSignIn;
+
+    /// <summary>«Καλώς ήρθες ξανά, Μαρία» (the first name in the vocative), or without a name.</summary>
+    public string WelcomeBack =>
+        RememberedName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { } first
+            ? $"Καλώς ήρθες ξανά, {AthloTrack.Core.Text.GreekVocative.Of(first)}"
+            : "Καλώς ήρθες ξανά";
+
+    public string RememberedInitial =>
+        string.IsNullOrWhiteSpace(RememberedName) ? (Email.Length > 0 ? Email[..1].ToUpperInvariant() : "?")
+            : RememberedName.Trim()[..1].ToUpperInvariant();
+
+    /// <summary>«Άλλος χρήστης»: the empty form, for another account (the remembered one stays until that signs in).</summary>
+    [RelayCommand]
+    private void OtherUser()
+    {
+        if (IsBusy) return;
+        IsReturning = false;
+        Email = string.Empty;
+        Password = string.Empty;
+        Show(LoginStep.SignIn);
+    }
+
+    /// <summary>Keeps this email for next time; a different one forgets the previous name and photo.</summary>
+    private void RememberEmail()
+    {
+        var email = Email.Trim();
+        if (email.Length == 0) return;
+        if (!string.Equals(_preferences.Get(RememberEmailKey), email, StringComparison.OrdinalIgnoreCase))
+        {
+            _preferences.Set(RememberNameKey, null);
+            _preferences.Set(RememberPhotoKey, null);
+        }
+        _preferences.Set(RememberEmailKey, email);
+    }
+
+    private static byte[]? DecodePhoto(string? base64)
+    {
+        if (string.IsNullOrEmpty(base64)) return null;
+        try
+        {
+            return Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Raised when authentication succeeds, with the role the login turned out to have.</summary>
@@ -124,7 +206,7 @@ public partial class LoginViewModel : ObservableValidator
     public bool IsCodeStep => Step is LoginStep.ResetCode or LoginStep.VerifyLink;
 
     /// <summary>The Email box shows for sign-in, sign-up and «Ξέχασα τον κωδικό».</summary>
-    public bool ShowsEmail => Step is LoginStep.SignIn or LoginStep.SignUp or LoginStep.Forgot;
+    public bool ShowsEmail => Step is LoginStep.SignUp or LoginStep.Forgot || (Step == LoginStep.SignIn && !IsReturning);
 
     /// <summary>The Κωδικός box shows for sign-in and sign-up.</summary>
     public bool ShowsPassword => Step is LoginStep.SignIn or LoginStep.SignUp;
@@ -153,10 +235,25 @@ public partial class LoginViewModel : ObservableValidator
         _ => "Σύνδεση",
     };
 
-    partial void OnStepChanged(LoginStep value) => OnPropertyChanged(nameof(ShowsEmail));
+    partial void OnStepChanged(LoginStep value)
+    {
+        OnPropertyChanged(nameof(ShowsEmail));
+        OnPropertyChanged(nameof(IsReturningSignIn));
+        OnPropertyChanged(nameof(ShowsTitle));
+    }
 
     [RelayCommand]
-    private void ShowSignUp() => GoTo(LoginStep.SignUp);
+    private void ShowSignUp()
+    {
+        if (IsBusy) return;
+        if (IsReturning)
+        {
+            IsReturning = false;
+            Email = string.Empty;
+            Password = string.Empty;
+        }
+        GoTo(LoginStep.SignUp);
+    }
 
     [RelayCommand]
     private void ShowSignIn() => GoTo(LoginStep.SignIn);
@@ -349,6 +446,7 @@ public partial class LoginViewModel : ObservableValidator
     private void Succeed(UserRole role)
     {
         _preferences.Set(LastRoleKey, role.ToString());
+        RememberEmail();
         LoginSucceeded?.Invoke(role);
     }
 

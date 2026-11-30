@@ -73,6 +73,52 @@ public partial class LoginView : UserControl
         FormGrid.MinHeight = wide ? 0 : FormArea.Bounds.Height;
     }
 
+    // ---- motion ----
+
+    private System.Threading.CancellationTokenSource? _motion;
+
+    /// <summary>The card's content changes (another step, «Άλλος χρήστης»): it slides in from the side.</summary>
+    private void SlideIn() => Run(new Avalonia.Animation.Animation
+    {
+        Duration = TimeSpan.FromMilliseconds(260),
+        Easing = new Avalonia.Animation.Easings.CubicEaseOut(),
+        FillMode = Avalonia.Animation.FillMode.Backward,
+        Children =
+        {
+            Frame(0, (OpacityProperty, 0d), (Avalonia.Media.TranslateTransform.XProperty, 18d)),
+            Frame(1, (OpacityProperty, 1d), (Avalonia.Media.TranslateTransform.XProperty, 0d)),
+        },
+    });
+
+    /// <summary>A wrong password or another error: the card shakes a little.</summary>
+    private void Shake() => Run(new Avalonia.Animation.Animation
+    {
+        Duration = TimeSpan.FromMilliseconds(360),
+        Children =
+        {
+            Frame(0, (Avalonia.Media.TranslateTransform.XProperty, 0d)),
+            Frame(0.2, (Avalonia.Media.TranslateTransform.XProperty, -8d)),
+            Frame(0.4, (Avalonia.Media.TranslateTransform.XProperty, 7d)),
+            Frame(0.6, (Avalonia.Media.TranslateTransform.XProperty, -5d)),
+            Frame(0.8, (Avalonia.Media.TranslateTransform.XProperty, 3d)),
+            Frame(1, (Avalonia.Media.TranslateTransform.XProperty, 0d)),
+        },
+    });
+
+    private static Avalonia.Animation.KeyFrame Frame(double cue, params (AvaloniaProperty Property, object Value)[] setters)
+    {
+        var frame = new Avalonia.Animation.KeyFrame { Cue = new Avalonia.Animation.Cue(cue) };
+        foreach (var (property, value) in setters) frame.Setters.Add(new Avalonia.Styling.Setter(property, value));
+        return frame;
+    }
+
+    private void Run(Avalonia.Animation.Animation animation)
+    {
+        _motion?.Cancel();
+        _motion = new System.Threading.CancellationTokenSource();
+        _ = animation.RunAsync(CardContent, _motion.Token);
+    }
+
     /// <summary>Puts <paramref name="child"/> into <paramref name="panel"/> (at <paramref name="index"/>, else last).</summary>
     private static void Move(Control child, Panel panel, int? index = null)
     {
@@ -97,6 +143,8 @@ public partial class LoginView : UserControl
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_vm is null) return;
+        if (e.PropertyName is nameof(LoginViewModel.Step) or nameof(LoginViewModel.IsReturning)) SlideIn();
+        if (e.PropertyName == nameof(LoginViewModel.ErrorMessage) && !string.IsNullOrEmpty(_vm.ErrorMessage)) Shake();
         var opened = e.PropertyName == nameof(LoginViewModel.Step) || e.PropertyName == nameof(LoginViewModel.IsReady);
         if (opened && _vm.IsReady) Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Background);
     }
@@ -105,7 +153,8 @@ public partial class LoginView : UserControl
     {
         // The view may already have been replaced (signed in meanwhile).
         if (_vm is null) return;
-        TextBox box = _vm.IsCodeStep ? CodeBox : EmailBox;
+        // The remembered user only types the password.
+        TextBox box = _vm.IsCodeStep ? CodeBox : _vm.IsReturningSignIn ? PasswordBox : EmailBox;
         if (!box.IsEffectivelyVisible || TopLevel.GetTopLevel(box) is null) return;
         box.Focus(NavigationMethod.Tab);
         box.CaretIndex = box.Text?.Length ?? 0;

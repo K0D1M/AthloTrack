@@ -17,13 +17,25 @@ public sealed partial class CurrentUserViewModel : ObservableObject
     private readonly IAvatarService _avatars;
     private readonly ICoachRepository _coaches;
     private readonly IAthleteRepository _athletes;
+    private readonly IAppPreferences? _preferences;
 
-    public CurrentUserViewModel(SessionState session, IAvatarService avatars, ICoachRepository coaches, IAthleteRepository athletes)
+    public CurrentUserViewModel(SessionState session, IAvatarService avatars, ICoachRepository coaches, IAthleteRepository athletes,
+        IAppPreferences? preferences = null)
     {
         _session = session;
         _avatars = avatars;
         _coaches = coaches;
         _athletes = athletes;
+        _preferences = preferences;
+    }
+
+    /// <summary>The login screen greets this user next time: their name and photo («Καλώς ήρθες ξανά»).</summary>
+    private void RememberForLogin()
+    {
+        if (_preferences is null || string.IsNullOrEmpty(_preferences.Get(LoginViewModel.RememberEmailKey))) return;
+        _preferences.Set(LoginViewModel.RememberNameKey, string.IsNullOrWhiteSpace(DisplayName) ? null : DisplayName);
+        _preferences.Set(LoginViewModel.RememberPhotoKey,
+            Photo is { Length: > 0 and <= LoginViewModel.MaxRememberedPhotoBytes } p ? Convert.ToBase64String(p) : null);
     }
 
     [ObservableProperty]
@@ -54,6 +66,8 @@ public sealed partial class CurrentUserViewModel : ObservableObject
         RoleText = _session.IsAdmin ? "Διαχειριστής" : _session.IsCoach ? "Προπονητής" : "Αθλητής";
         OnPropertyChanged(nameof(CanChangePhoto));
         Photo = await _avatars.GetAsync(_session.ProfileImagePath);
+        // Offline the photo can't load: keep the one remembered before.
+        if (Photo is not null || _session.ProfileImagePath is null) RememberForLogin();
     }
 
     /// <summary>Stores a new photo of the signed-in user (already resized by the view).</summary>
@@ -79,6 +93,7 @@ public sealed partial class CurrentUserViewModel : ObservableObject
 
             _session.ProfileImagePath = newPath;
             Photo = image;
+            RememberForLogin();
             await _avatars.RemoveAsync(oldPath);
         }
         catch (Exception ex)

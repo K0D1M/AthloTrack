@@ -71,6 +71,41 @@
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <!-- Entrance: the brand rises in, then the card a moment later (once, when the screen opens) -->
+        <Style Selector="StackPanel#BrandContent">
+            <Style.Animations>
+                <Animation Duration="0:0:0.45" Easing="CubicEaseOut" FillMode="Backward">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="14" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Border#Card">
+            <Style.Animations>
+                <Animation Duration="0:0:0.5" Delay="0:0:0.12" Easing="CubicEaseOut" FillMode="Backward">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="TranslateTransform.Y" Value="28" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="TranslateTransform.Y" Value="0" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <!-- The remembered user's photo pops in, with a soft glow ring that breathes -->
+        <Style Selector="Panel.returning.shown">
+            <Style.Animations>
+                <Animation Duration="0:0:0.42" Easing="BackEaseOut" FillMode="Backward">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0" /><Setter Property="ScaleTransform.ScaleX" Value="0.6" /><Setter Property="ScaleTransform.ScaleY" Value="0.6" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1" /><Setter Property="ScaleTransform.ScaleX" Value="1" /><Setter Property="ScaleTransform.ScaleY" Value="1" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Ellipse.ring">
+            <Style.Animations>
+                <Animation Duration="0:0:2.4" IterationCount="Infinite" Easing="SineEaseInOut" PlaybackDirection="Alternate">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0.25" /></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="0.7" /></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
         <!-- The code from the email (6 to 8 digits): one box, large and spaced (pasting «6479 4670» works) -->
         <Style Selector="TextBox.code">
             <Setter Property="MinHeight" Value="58" />
@@ -126,9 +161,24 @@
                 <Border x:Name="Card" Grid.Row="1" Margin="16,-28,16,0" MaxWidth="420"
                         Background="{DynamicResource CardBrush}" CornerRadius="22" Padding="20,18,20,20"
                         BoxShadow="0 12 32 0 #24003366">
-                    <StackPanel Spacing="14">
+                    <StackPanel x:Name="CardContent" Spacing="14">
+                        <!-- The remembered user: photo, «Καλώς ήρθες ξανά, Μαρία», their email -->
+                        <StackPanel Spacing="8" IsVisible="{Binding IsReturningSignIn}" HorizontalAlignment="Center">
+                            <Panel Classes="returning" Classes.shown="{Binding IsReturningSignIn}" Width="92" Height="92"
+                                   HorizontalAlignment="Center">
+                                <Ellipse Classes="ring" Width="92" Height="92" StrokeThickness="3"
+                                         Stroke="{StaticResource BrandPrimaryBrush}" />
+                                <controls:Avatar Width="80" Height="80" Photo="{Binding RememberedPhoto}"
+                                                 Initial="{Binding RememberedInitial}" />
+                            </Panel>
+                            <TextBlock Text="{Binding WelcomeBack}" FontSize="20" FontWeight="ExtraBold" TextAlignment="Center"
+                                       Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Email}" FontSize="14" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource MutedTextBrush}" Margin="0,-4,0,0" />
+                        </StackPanel>
+
                         <!-- Title, with ← on the inner steps -->
-                        <Grid ColumnDefinitions="Auto,*" Margin="-10,-4,0,0">
+                        <Grid ColumnDefinitions="Auto,*" Margin="-10,-4,0,0" IsVisible="{Binding ShowsTitle}">
                             <Button Classes="back" Command="{Binding BackCommand}" IsVisible="{Binding HasBack}"
                                     IsEnabled="{Binding !IsBusy}"
                                     AutomationProperties.Name="Πίσω" ToolTip.Tip="Πίσω">
@@ -236,6 +286,15 @@
                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                 <controls:Spinner IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding SubmitText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Another account on this device -->
+                        <Button Classes="link" HorizontalAlignment="Center" Margin="0,-6,0,-8"
+                                IsVisible="{Binding IsReturningSignIn}" Command="{Binding OtherUserCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource AccountSwitchIcon}" Width="18" Height="18" />
+                                <TextBlock Text="Άλλος χρήστης" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
