@@ -29,7 +29,7 @@ public sealed class WorkoutListTests
 
     private async Task<WorkoutsViewModel> LoadAsync(SessionState session, IAppPreferences? prefs = null)
     {
-        var vm = new WorkoutsViewModel(_workouts, _athletes, session, preferences: prefs) { Today = () => Today };
+        var vm = new WorkoutsViewModel(_workouts, _athletes, session, preferences: prefs) { Today = () => Today, SearchDelay = TimeSpan.Zero };
         await vm.LoadAsync();
         return vm;
     }
@@ -192,5 +192,52 @@ public sealed class WorkoutListTests
         vm.SearchText = "μέρα 9";
         Assert.Equal(11, Shown()); // μέρα 9, 90–99
         Assert.False(vm.HasMore);
+    }
+
+    [Fact]
+    public async Task Search_ignores_accents_and_case()
+    {
+        Add(_maria, 0, "Κωπηλατική 3×12");
+        Add(_giorgos, 0, "Τρέξιμο");
+        var vm = await LoadAsync(Sessions.Coach(Guid.NewGuid()));
+
+        vm.SearchText = "ΚΩΠΗΛΑΤΙΚΗ";
+        Assert.Equal(new[] { "Κωπηλατική 3×12" }, vm.Groups.SelectMany(g => g.Items).Select(i => i.Content));
+        vm.SearchText = "γιωργος"; // Γιώργος, typed without the accent
+        Assert.Equal(new[] { "Τρέξιμο" }, vm.Groups.SelectMany(g => g.Items).Select(i => i.Content));
+    }
+
+    [Fact]
+    public async Task Another_letter_with_the_same_results_keeps_the_cards()
+    {
+        Add(_maria, 0, "Κωπηλατική");
+        Add(_maria, -1, "Κωπηλατική ξανά");
+        var vm = await LoadAsync(Sessions.Coach(Guid.NewGuid()));
+
+        vm.SearchText = "κωπ";
+        var before = vm.Groups.ToList();
+        vm.SearchText = "κωπη";
+
+        Assert.Equal(before, vm.Groups); // the same group objects: nothing is rebuilt on screen
+    }
+
+    [Fact]
+    public async Task Typing_waits_for_a_pause_before_the_list_follows()
+    {
+        Add(_maria, 0, "Κωπηλατική");
+        Add(_giorgos, 0, "Τρέξιμο");
+        var vm = new WorkoutsViewModel(_workouts, _athletes, Sessions.Coach(Guid.NewGuid()))
+            { Today = () => Today, SearchDelay = TimeSpan.FromMilliseconds(150) };
+        await vm.LoadAsync();
+
+        vm.SearchText = "κ";
+        vm.SearchText = "κω";
+        Assert.Equal(2, vm.Groups.SelectMany(g => g.Items).Count()); // not yet
+
+        await Task.Delay(400);
+        Assert.Equal(new[] { "Κωπηλατική" }, vm.Groups.SelectMany(g => g.Items).Select(i => i.Content));
+
+        vm.SearchText = ""; // clearing: at once
+        Assert.Equal(2, vm.Groups.SelectMany(g => g.Items).Count());
     }
 }

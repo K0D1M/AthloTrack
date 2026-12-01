@@ -92,7 +92,59 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
 
-    partial void OnSearchTextChanged(string value) => Refresh();
+    /// <summary>
+    /// How long typing pauses before the list follows. Each new list rebuilds its cards, and
+    /// rebuilding on every letter froze the phone for seconds while typing.
+    /// </summary>
+    public TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+
+    private System.Threading.CancellationTokenSource? _searchWait;
+
+    partial void OnSearchTextChanged(string value)
+    {
+        _searchWait?.Cancel();
+        // Cleared: at once. Typing: after the pause.
+        if (SearchDelay <= TimeSpan.Zero || value.Length == 0)
+        {
+            Refresh();
+            return;
+        }
+        var wait = _searchWait = new System.Threading.CancellationTokenSource();
+        _ = RefreshAfterPauseAsync(wait.Token);
+    }
+
+    private async Task RefreshAfterPauseAsync(System.Threading.CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(SearchDelay, token);
+        }
+        catch (TaskCanceledException)
+        {
+            return; // another letter came
+        }
+        Refresh();
+    }
+
+    /// <summary>
+    /// Lower case, without accents (τόνοι, διαλυτικά) and with σ for ς: «Κωπηλατική» is found by
+    /// «κωπηλατικη», as people type on a phone.
+    /// </summary>
+    public static string Fold(string text)
+    {
+        var decomposed = text.Normalize(System.Text.NormalizationForm.FormD);
+        var sb = new System.Text.StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            var lower = char.ToLowerInvariant(ch);
+            sb.Append(lower == 'ς' ? 'σ' : lower);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>All the groups of the shown list (also those not added yet), to tell whether it changed.</summary>
+    private List<WorkoutGroup> _allGroups = [];
 
     [ObservableProperty]
     public partial bool IsSortOpen { get; set; }
@@ -253,14 +305,25 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
         _ => Days[(int)date.DayOfWeek],
     };
 
+    private static bool SameGroups(List<WorkoutGroup> a, List<WorkoutGroup> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (var i = 0; i < a.Count; i++)
+        {
+            if (a[i].Title != b[i].Title || a[i].Subtitle != b[i].Subtitle || a[i].IsToday != b[i].IsToday
+                || !a[i].Items.SequenceEqual(b[i].Items)) return false;
+        }
+        return true;
+    }
+
     /// <summary>Rebuilds the shown list from the loaded workouts: search, chip, sort, headings.</summary>
     private void Refresh()
     {
         var today = Today();
-        var q = SearchText.Trim();
-        var found = WorkoutPrograms.Where(w => q.Length == 0
-            || w.AthleteName.Contains(q, StringComparison.CurrentCultureIgnoreCase)
-            || w.Program.Content.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var q = Fold(SearchText.Trim());
+        var found = q.Length == 0
+            ? WorkoutPrograms.ToList()
+            : WorkoutPrograms.Where(w => w.SearchKey.Contains(q, StringComparison.Ordinal)).ToList();
 
         foreach (var f in Filters) f.Count = found.Count(w => Matches(f.Filter, w, today));
 
@@ -301,8 +364,7 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
         };
         shown.Sort(order);
 
-        Groups.Clear();
-        _rest.Clear();
+        var built = new List<WorkoutGroup>();
         string? key = null;
         List<WorkoutListItemViewModel>? items = null;
         foreach (var w in shown)
@@ -321,11 +383,20 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
             {
                 key = k;
                 items = new List<WorkoutListItemViewModel>();
-                _rest.Enqueue(new WorkoutGroup(title, sub, isToday, items));
+                built.Add(new WorkoutGroup(title, sub, isToday, items));
             }
             items!.Add(w);
         }
-        ShowMore(); // the first batch
+
+        // The same days with the same workouts (one more letter, often): the cards stay as they are.
+        if (!SameGroups(built, _allGroups))
+        {
+            _allGroups = built;
+            Groups.Clear();
+            _rest.Clear();
+            foreach (var g in built) _rest.Enqueue(g);
+            ShowMore(); // the first batch
+        }
 
         var todayCount = WorkoutPrograms.Count(w => w.Program.TargetDate == today && !w.Program.IsCancelled);
         SummaryText = $"Σήμερα: {todayCount} {(todayCount == 1 ? "προπόνηση" : "προπονήσεις")}";

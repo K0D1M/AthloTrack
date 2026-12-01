@@ -101,6 +101,11 @@ public sealed class WorkoutListItemViewModel
 
     public WorkoutProgram Program { get; }
     public string AthleteName { get; }
+
+    private string? _searchKey;
+
+    /// <summary>The athlete's name and the workout's text, folded for search (made once).</summary>
+    internal string SearchKey => _searchKey ??= WorkoutsViewModel.Fold(AthleteName + "\n" + Program.Content);
     public string AthleteInitial { get; }
     public bool IsCoach { get; }
 
