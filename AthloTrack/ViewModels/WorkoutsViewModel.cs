@@ -61,7 +61,24 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
         _filter = Enum.TryParse<WorkoutFilter>(_preferences?.Get(FilterKey), out var f) ? f : WorkoutFilter.All;
         _sort = Enum.TryParse<WorkoutSort>(_preferences?.Get(SortKey), out var s) && sorts.Any(o => o.Sort == s) ? s : WorkoutSort.Smart;
         MarkChoices();
-        _ = LoadAsync();
+        FirstLoad = LoadAsync();
+    }
+
+    /// <summary>The load started by the constructor.</summary>
+    internal Task FirstLoad { get; }
+
+    /// <summary>The lists were (re)loaded, also after an answer.</summary>
+    internal event Action? Loaded;
+
+    /// <summary>The athletes as loaded, for their photos.</summary>
+    internal IReadOnlyList<Athlete> AthleteRecords { get; private set; } = [];
+
+    /// <summary>Opened from Πρόσφατα on one of the chips; not kept as the user's own choice.</summary>
+    public void ShowFilter(WorkoutFilter filter)
+    {
+        _filter = filter;
+        MarkChoices();
+        Refresh();
     }
 
     /// <summary>The coach picked an athlete for «Νέο ασκησιολόγιο».</summary>
@@ -589,6 +606,7 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
             var athletesTask = _athletes.GetAllAsync();
             var programsTask = _workouts.GetAllAsync();
             var athletes = await athletesTask;
+            AthleteRecords = athletes;
             var names = new Dictionary<Guid, string>();
             var withLogin = new HashSet<Guid>();
             foreach (var a in athletes)
@@ -609,6 +627,7 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
                     athleteHasLogin: withLogin.Contains(p.AthleteId), today: today));
             }
             Refresh();
+            Loaded?.Invoke();
         }
         catch (Exception ex)
         {

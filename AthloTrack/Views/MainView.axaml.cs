@@ -483,7 +483,13 @@ public partial class MainView : ContentPage
             else if (n.RelatedAthleteFileId is { } fileId) ShowAthleteProfile(n.AthleteId, back: GoHome, focusFileId: fileId);
         };
         vm.OpenFormRequested += copyId => ShowFormFill(copyId, back: GoHome);
-        vm.OpenFormsRequested += () => ShowForms(back: GoHome, showCompleted: true);
+        vm.OpenFormsRequested += () => ShowForms(back: GoHome);
+        vm.OpenWorkoutRequested += OpenWorkout;
+        vm.OpenWorkoutsRequested += filter =>
+        {
+            ShowSection(TabOf<WorkoutsViewModel>());
+            if (ContentPage.Content is WorkoutsViewModel workouts) workouts.ShowFilter(filter);
+        };
         return vm;
     }
 

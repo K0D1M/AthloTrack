@@ -63,8 +63,11 @@ public sealed class XlsxWorkbook
 /// decimals with a comma; a formula saved without its value (by programs other than Excel) is
 /// calculated here (<see cref="Formula"/>). Bold, italic, fill and font colours, alignment, borders
 /// and merged cells are kept; hidden sheets, rows and columns are left out.
+/// A cell's colour can come, in Excel's order, from a table's style (XlsxTableStyles.cs), its own
+/// format or its row's or column's, a number format («[Green]»), and conditional formatting
+/// (XlsxConditional.cs).
 /// </summary>
-public static class XlsxReader
+public static partial class XlsxReader
 {
     public const int MaxRows = 2000;
     public const int MaxColumns = 60;
@@ -126,9 +129,11 @@ public static class XlsxReader
             if (sheet.Attribute("state")?.Value is "hidden" or "veryHidden") continue;
             var id = sheet.Attribute(R + "id")?.Value;
             if (id is null || !targets.TryGetValue(id, out var target)) continue;
-            var doc = Load(zip, PartPath(target));
+            var path = PartPath(target);
+            var doc = Load(zip, path);
             if (doc?.Root is null) continue; // a chart sheet
-            sheets.Add(ReadSheet(sheet.Attribute("name")?.Value ?? "Φύλλο", doc.Root, strings, styles, date1904));
+            sheets.Add(ReadSheet(sheet.Attribute("name")?.Value ?? "Φύλλο", doc.Root, strings, styles, date1904,
+                Tables(zip, path, doc.Root)));
         }
         if (sheets.Count == 0) throw new XlsxException("Το αρχείο Excel δεν έχει φύλλα για εμφάνιση.");
         return new XlsxWorkbook { Sheets = sheets };
@@ -136,12 +141,17 @@ public static class XlsxReader
 
     // ---- a sheet ----
 
-    private static XlsxSheet ReadSheet(string name, XElement root, IReadOnlyList<string> strings, Styles styles, bool date1904)
+    private static XlsxSheet ReadSheet(string name, XElement root, IReadOnlyList<string> strings, Styles styles, bool date1904,
+        IReadOnlyList<Table> tables)
     {
         var cells = new Dictionary<(int Row, int Col), XlsxCell>();
         // For formulas: each cell's value (double, string or bool), and formulas saved without one.
         var values = new Dictionary<(int Row, int Col), object>();
         var formulas = new Dictionary<(int Row, int Col), (string Text, Style Style)>();
+        // Cells the file lists (one without a format of its own doesn't take its row's or column's),
+        // and whole rows' formats.
+        var listed = new HashSet<(int Row, int Col)>();
+        var rowStyles = new Dictionary<int, Style>();
         var hiddenRows = new HashSet<int>();
         var heights = new Dictionary<int, double>();
         var maxRow = -1;
@@ -161,6 +171,7 @@ public static class XlsxReader
             if (r >= MaxRows) { truncated = true; break; }
             if (row.Attribute("hidden")?.Value is "1" or "true") hiddenRows.Add(r);
             if (row.Attribute("customHeight")?.Value is "1" or "true" && Number(row.Attribute("ht")?.Value) is { } ht) heights[r] = ht;
+            if (row.Attribute("customFormat")?.Value is "1" or "true" && Number(row.Attribute("s")?.Value) is { } rs) rowStyles[r] = styles.Get((int)rs);
 
             var nextCol = 0;
             foreach (var c in row.Elements(S + "c"))
@@ -168,6 +179,7 @@ public static class XlsxReader
                 var col = Reference(c.Attribute("r")?.Value)?.Col ?? nextCol;
                 nextCol = col + 1;
                 if (col >= MaxColumns) { truncated = true; continue; }
+                listed.Add((r, col));
                 var cell = Cell(c, strings, styles, date1904, out var raw, out var formula);
                 if (raw is not null) values[(r, col)] = raw;
                 if (formula is not null) formulas[(r, col)] = formula.Value;
@@ -178,10 +190,11 @@ public static class XlsxReader
             }
         }
 
+        var calc = new Formula.Sheet(values, formulas.ToDictionary(f => f.Key, f => f.Value.Text));
+
         // Formulas without a saved value: calculated from the other cells.
         if (formulas.Count > 0)
         {
-            var calc = new Formula.Sheet(values, formulas.ToDictionary(f => f.Key, f => f.Value.Text));
             foreach (var ((r, col), (text, style)) in formulas)
             {
                 var result = calc.ValueAt(r, col);
@@ -193,10 +206,21 @@ public static class XlsxReader
                     _ => string.Empty,
                 };
                 if (shown.Length == 0 && style.Fill is null && style.Borders is null) continue;
-                cells[(r, col)] = new XlsxCell(shown, result is double, style.Bold, style.Italic, style.Fill, style.Color,
+                cells[(r, col)] = new XlsxCell(shown, result is double, style.Bold, style.Italic, style.Fill,
+                    result is double n ? NumberFormat.Color(n, style.FormatCode) ?? style.Color : style.Color,
                     style.Align, style.Wrap, style.FontSize, style.Borders);
             }
         }
+
+        // Colours set elsewhere than on the cell itself.
+        foreach (var table in tables)
+        {
+            maxRow = Math.Max(maxRow, Math.Min(table.LastRow, MaxRows - 1));
+            maxCol = Math.Max(maxCol, Math.Min(table.LastCol, MaxColumns - 1));
+        }
+        FillFromRowsAndColumns(root, cells, listed, rowStyles, styles, maxRow, maxCol);
+        foreach (var table in tables) ApplyTable(table, cells, styles, hiddenRows, maxRow, maxCol);
+        ApplyConditionalFormats(root, cells, calc, styles, maxRow, maxCol);
 
         var merges = new List<XlsxMerge>();
         foreach (var m in root.Element(S + "mergeCells")?.Elements(S + "mergeCell") ?? [])
@@ -300,6 +324,31 @@ public static class XlsxReader
 
     /// <param name="raw">The value for formulas: double, string or bool (null: empty).</param>
     /// <param name="formula">A formula saved without its value: calculated later.</param>
+    /// <summary>A whole row's or column's fill and borders, on the cells the file doesn't list.</summary>
+    private static void FillFromRowsAndColumns(XElement root, Dictionary<(int Row, int Col), XlsxCell> cells,
+        HashSet<(int Row, int Col)> listed, Dictionary<int, Style> rowStyles, Styles styles, int maxRow, int maxCol)
+    {
+        var colStyles = new Dictionary<int, Style>();
+        foreach (var c in root.Element(S + "cols")?.Elements(S + "col") ?? [])
+        {
+            if (Number(c.Attribute("style")?.Value) is not { } s) continue;
+            var min = (int)(Number(c.Attribute("min")?.Value) ?? 1) - 1;
+            var max = Math.Min((int)(Number(c.Attribute("max")?.Value) ?? min + 1) - 1, maxCol);
+            for (var i = min; i <= max; i++) colStyles[i] = styles.Get((int)s);
+        }
+        if (colStyles.Count == 0 && rowStyles.Count == 0) return;
+        for (var r = 0; r <= maxRow; r++)
+        {
+            var ofRow = rowStyles.GetValueOrDefault(r);
+            for (var c = 0; c <= maxCol; c++)
+            {
+                if (listed.Contains((r, c)) || (ofRow ?? colStyles.GetValueOrDefault(c)) is not { } style) continue;
+                if (style.Fill is null && style.Borders is null) continue;
+                cells[(r, c)] = new XlsxCell(string.Empty, Fill: style.Fill, Borders: style.Borders);
+            }
+        }
+    }
+
     private static XlsxCell? Cell(XElement c, IReadOnlyList<string> strings, Styles styles, bool date1904,
         out object? raw, out (string Text, Style Style)? formula)
     {
@@ -308,6 +357,7 @@ public static class XlsxReader
         var value = c.Element(S + "v")?.Value;
         string text;
         var isNumber = false;
+        var color = style.Color;
         raw = null;
         formula = null;
 
@@ -345,6 +395,7 @@ public static class XlsxReader
                     break;
                 }
                 text = NumberFormat.Format(number, style.FormatCode, date1904, out _);
+                color = NumberFormat.Color(number, style.FormatCode) ?? color;
                 isNumber = true;
                 raw = number;
                 break;
@@ -352,7 +403,7 @@ public static class XlsxReader
 
         // An empty cell with only a fill or borders still shows (coloured bands, boxes to fill in).
         if (text.Length == 0 && style.Fill is null && style.Borders is null) return null;
-        return new XlsxCell(text, isNumber, style.Bold, style.Italic, style.Fill, style.Color, style.Align, style.Wrap, style.FontSize,
+        return new XlsxCell(text, isNumber, style.Bold, style.Italic, style.Fill, color, style.Align, style.Wrap, style.FontSize,
             style.Borders);
     }
 
@@ -433,15 +484,47 @@ public static class XlsxReader
     private sealed record Style(string FormatCode, bool Bold, bool Italic, uint? Fill, uint? Color, CellAlign Align, bool Wrap,
         double FontSize, XlsxBorders? Borders = null);
 
+    /// <summary>What a conditional or table format changes on a cell; null leaves it as it is.</summary>
+    private sealed record Look(uint? Fill = null, uint? Color = null, bool? Bold = null, bool? Italic = null);
+
     private sealed class Styles
     {
+        private static uint? Hex(string? hex) =>
+            hex is { Length: >= 6 } && uint.TryParse(hex[^6..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? v : null;
+
         private static readonly Style Plain = new("General", false, false, null, null, CellAlign.Auto, false, 11);
         private readonly List<Style> _xfs = [];
+        private readonly uint[] _palette = Indexed;
+
+        public uint[] Theme { get; }
+
+        /// <summary>The partial formats of conditional formatting and table styles.</summary>
+        public IReadOnlyList<Look> Dxfs { get; } = [];
+
+        /// <summary>The workbook's own table styles: each part's look by its name («headerRow», …).</summary>
+        public IReadOnlyDictionary<string, Dictionary<string, (Look Look, int Size)>> TableStyles { get; } =
+            new Dictionary<string, Dictionary<string, (Look, int)>>();
+
+        /// <summary>The usual text colour: a cell with it has no colour of its own (a table's shows).</summary>
+        public uint? DefaultColor { get; }
 
         public Styles(XDocument? doc, uint[] theme)
         {
+            Theme = theme;
             var root = doc?.Root;
             if (root is null) return;
+
+            // A workbook can replace Excel's 64 indexed colours.
+            if (root.Element(S + "colors")?.Element(S + "indexedColors") is { } own)
+            {
+                _palette = (uint[])Indexed.Clone();
+                var i = 0;
+                foreach (var c in own.Elements(S + "rgbColor"))
+                {
+                    if (i < _palette.Length && Hex(c.Attribute("rgb")?.Value) is { } v) _palette[i] = v;
+                    i++;
+                }
+            }
 
             var formats = new Dictionary<int, string>();
             foreach (var f in root.Element(S + "numFmts")?.Elements(S + "numFmt") ?? [])
@@ -452,19 +535,16 @@ public static class XlsxReader
             var fonts = (root.Element(S + "fonts")?.Elements(S + "font") ?? []).Select(f => (
                 Bold: f.Element(S + "b") is { } b && b.Attribute("val")?.Value is not ("0" or "false"),
                 Italic: f.Element(S + "i") is { } it && it.Attribute("val")?.Value is not ("0" or "false"),
-                Color: Colour(f.Element(S + "color"), theme),
+                Color: Colour(f.Element(S + "color")),
                 Size: Number(f.Element(S + "sz")?.Attribute("val")?.Value) ?? 11)).ToList();
 
-            var fills = (root.Element(S + "fills")?.Elements(S + "fill") ?? []).Select(f =>
-            {
-                var p = f.Element(S + "patternFill");
-                if (p is null || p.Attribute("patternType")?.Value is null or "none") return (uint?)null;
-                return Colour(p.Element(S + "fgColor"), theme) ?? Colour(p.Element(S + "bgColor"), theme);
-            }).ToList();
+            DefaultColor = fonts.Count > 0 ? fonts[0].Color : null;
+
+            var fills = (root.Element(S + "fills")?.Elements(S + "fill") ?? []).Select(f => FillOf(f, dxf: false)).ToList();
 
             var borders = (root.Element(S + "borders")?.Elements(S + "border") ?? []).Select(b =>
             {
-                XlsxLine? Side(string name) => Line(b.Element(S + name), theme);
+                XlsxLine? Side(string name) => Line(b.Element(S + name));
                 var all = new XlsxBorders(Side("left"), Side("right"), Side("top"), Side("bottom"));
                 return all is { Left: null, Right: null, Top: null, Bottom: null } ? null : all;
             }).ToList();
@@ -493,10 +573,52 @@ public static class XlsxReader
                     f.Size > 0 ? f.Size : 11,
                     border < borders.Count ? borders[border] : null));
             }
+
+            Dxfs = (root.Element(S + "dxfs")?.Elements(S + "dxf") ?? []).Select(LookOf).ToList();
+            var tableStyles = new Dictionary<string, Dictionary<string, (Look, int)>>();
+            foreach (var t in root.Element(S + "tableStyles")?.Elements(S + "tableStyle") ?? [])
+            {
+                var parts = new Dictionary<string, (Look, int)>();
+                foreach (var e in t.Elements(S + "tableStyleElement"))
+                {
+                    if (e.Attribute("type")?.Value is { } part && Number(e.Attribute("dxfId")?.Value) is { } id && id < Dxfs.Count)
+                        parts[part] = (Dxfs[(int)id], Math.Max(1, (int)(Number(e.Attribute("size")?.Value) ?? 1)));
+                }
+                if (t.Attribute("name")?.Value is { } name) tableStyles[name] = parts;
+            }
+            TableStyles = tableStyles;
+        }
+
+        /// <summary>A partial format («dxf»): only what it sets.</summary>
+        public Look LookOf(XElement dxf)
+        {
+            static bool? On(XElement? e) => e is null ? null : e.Attribute("val")?.Value is not ("0" or "false");
+            var font = dxf.Elements().FirstOrDefault(e => e.Name.LocalName == "font");
+            var fill = dxf.Elements().FirstOrDefault(e => e.Name.LocalName == "fill");
+            return new Look(
+                fill is null ? null : FillOf(fill, dxf: true),
+                Colour(font?.Element(S + "color")),
+                On(font?.Element(S + "b")), On(font?.Element(S + "i")));
+        }
+
+        /// <summary>
+        /// A fill as one colour. A solid cell fill is its fgColor; in a partial format it is the bgColor.
+        /// A pattern shows as its background, a gradient as its first colour.
+        /// </summary>
+        private uint? FillOf(XElement fill, bool dxf)
+        {
+            if (fill.Element(S + "gradientFill") is { } gradient)
+                return Colour(gradient.Elements(S + "stop").FirstOrDefault()?.Element(S + "color"));
+            var p = fill.Element(S + "patternFill");
+            var type = p?.Attribute("patternType")?.Value;
+            if (p is null || type == "none" || (type is null && !dxf)) return null;
+            var fore = Colour(p.Element(S + "fgColor"));
+            var back = Colour(p.Element(S + "bgColor"));
+            return dxf || type != "solid" ? back ?? fore : fore ?? back;
         }
 
         /// <summary>One side of a border: thin 1 px, medium 2, thick 3, double 3, hair ½; automatic colour is black.</summary>
-        private static XlsxLine? Line(XElement? side, uint[] theme)
+        private XlsxLine? Line(XElement? side)
         {
             var width = side?.Attribute("style")?.Value switch
             {
@@ -506,26 +628,25 @@ public static class XlsxReader
                 "thick" or "double" => 3,
                 _ => 1, // thin, dotted, dashed, dashDot, dashDotDot
             };
-            return width > 0 ? new XlsxLine(width, Colour(side!.Element(S + "color"), theme) ?? 0x000000) : null;
+            return width > 0 ? new XlsxLine(width, Colour(side!.Element(S + "color")) ?? 0x000000) : null;
         }
 
         public Style Get(int index) => index >= 0 && index < _xfs.Count ? _xfs[index] : Plain;
 
         /// <summary>An rgb, theme (with tint) or indexed colour as 0xRRGGBB; automatic and system colours are null.</summary>
-        private static uint? Colour(XElement? e, uint[] theme)
+        public uint? Colour(XElement? e)
         {
             if (e is null || e.Attribute("auto")?.Value is "1" or "true") return null;
             uint? rgb = null;
-            if (e.Attribute("rgb")?.Value is { Length: >= 6 } hex
-                && uint.TryParse(hex[^6..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)) rgb = v;
-            else if (Number(e.Attribute("theme")?.Value) is { } t && t >= 0 && t < theme.Length) rgb = theme[(int)t];
-            else if (Number(e.Attribute("indexed")?.Value) is { } ix && ix >= 0 && ix < Indexed.Length) rgb = Indexed[(int)ix];
+            if (Hex(e.Attribute("rgb")?.Value) is { } v) rgb = v;
+            else if (Number(e.Attribute("theme")?.Value) is { } t && t >= 0 && t < Theme.Length) rgb = Theme[(int)t];
+            else if (Number(e.Attribute("indexed")?.Value) is { } ix && ix >= 0 && ix < _palette.Length) rgb = _palette[(int)ix];
             if (rgb is null) return null;
             return Number(e.Attribute("tint")?.Value) is { } tint && tint != 0 ? Tint(rgb.Value, tint) : rgb;
         }
 
         /// <summary>Excel's tint: lighter (positive) or darker (negative), on the colour's lightness.</summary>
-        private static uint Tint(uint rgb, double tint)
+        internal static uint Tint(uint rgb, double tint)
         {
             double r = (rgb >> 16 & 0xFF) / 255.0, g = (rgb >> 8 & 0xFF) / 255.0, b = (rgb & 0xFF) / 255.0;
             var max = Math.Max(r, Math.Max(g, b));
@@ -643,9 +764,46 @@ public static class NumberFormat
         return Math.Round(value, 10).ToString("0.##########", Greek);
     }
 
+    /// <summary>The text colour a format sets: «[Green]0;[Red]-0», «[Color10]». Null: none.</summary>
+    public static uint? Color(double value, string code)
+    {
+        if (!code.Contains('[')) return null;
+        foreach (System.Text.RegularExpressions.Match m in Bracket.Matches(FirstSection(code, value)))
+        {
+            var name = m.Groups[1].Value.ToLowerInvariant();
+            uint? colour = name switch
+            {
+                "black" => 0x000000,
+                "blue" => 0x0000FF,
+                "cyan" => 0x00FFFF,
+                "green" or "color10" or "color 10" => name == "green" ? 0x00FF00u : 0x008000u,
+                "magenta" => 0xFF00FF,
+                "red" => 0xFF0000,
+                "yellow" => 0xFFFF00,
+                "white" => 0xFFFFFF,
+                _ => null,
+            };
+            if (colour is not null) return colour;
+        }
+        return null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Bracket = new(@"\[([^\]]+)\]");
+    private static readonly System.Text.RegularExpressions.Regex Condition = new(@"\[(<=|>=|<>|<|>|=)\s*(-?[0-9.]+)\]");
+
     private static string FirstSection(string code, double value)
     {
         var sections = Split(code);
+        // «[>=5][Green]0;[Red]0»: the first section whose condition holds, else the last one.
+        if (sections.Count > 1 && Condition.IsMatch(code))
+        {
+            foreach (var s in sections)
+            {
+                if (Condition.Match(s) is not { Success: true } m) return s;
+                if (Formula.Matches(value, double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), m.Groups[1].Value)) return s;
+            }
+            return sections[^1];
+        }
         if (value < 0 && sections.Count > 1) return sections[1];
         if (value == 0 && sections.Count > 2) return sections[2];
         return sections[0];

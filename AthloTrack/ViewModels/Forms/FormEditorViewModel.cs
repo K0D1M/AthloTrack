@@ -14,9 +14,9 @@ using CommunityToolkit.Mvvm.Input;
 namespace AthloTrack.ViewModels;
 
 /// <summary>
-/// «Νέο έντυπο» / «Επεξεργασία εντύπου»: the title, the formatted intro text (typed, pasted or
-/// imported from a .docx) and the questions. Once an athlete has submitted it, the questions are
-/// locked (the database refuses the change too); the title and text stay editable.
+/// «Νέο έντυπο» / «Επεξεργασία εντύπου»: the title, the document (imported from a .docx; it is
+/// edited in Word, not here) and the questions. Once an athlete has submitted it, the questions and
+/// the document's fields are locked (the database refuses new questions too).
 /// </summary>
 public partial class FormEditorViewModel : ViewModelBase
 {
@@ -55,31 +55,37 @@ public partial class FormEditorViewModel : ViewModelBase
     public partial string Title { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFields), nameof(FieldsText), nameof(CanChooseIntroEditable))]
+    [NotifyPropertyChangedFor(nameof(HasDocument), nameof(HasFields), nameof(DocumentSummary), nameof(ImportText), nameof(CanChooseIntroEditable))]
     public partial string Intro { get; set; } = string.Empty;
+
+    public bool HasDocument => !string.IsNullOrWhiteSpace(Intro);
+
+    public string ImportText => HasDocument ? "Αντικατάσταση από Word" : "Εισαγωγή από Word";
 
     /// <summary>The text has fields (from Word's blanks, or added): the athlete fills only those.</summary>
     public bool HasFields => FormFields.HasFields(Intro);
 
-    /// <summary>«Βρέθηκαν 9 πεδία» / «9 πεδία»: how many the text has.</summary>
-    public string FieldsText
+    /// <summary>Under «Έγγραφο»: what it's for, or how many fields it has.</summary>
+    public string DocumentSummary
     {
         get
         {
+            if (!HasDocument) return "Προαιρετικό. Γράψε το στο Word: τα κενά του (____, __/__/____, ☐) γίνονται πεδία για τον αθλητή.";
             var n = FormFields.Parse(Intro).Count;
-            return n == 1 ? "1 πεδίο" : $"{n} πεδία";
+            return n == 0 ? "Χωρίς πεδία · για αλλαγές, άλλαξέ το στο Word"
+                : (n == 1 ? "1 πεδίο" : $"{n} πεδία") + " · για αλλαγές στο κείμενο, άλλαξέ το στο Word";
         }
     }
 
     /// <summary>«Ο αθλητής συμπληρώνει το κείμενο» is for text without fields (fields keep the text as is).</summary>
-    public bool CanChooseIntroEditable => !HasFields;
+    public bool CanChooseIntroEditable => HasDocument && !HasFields;
 
     /// <summary>The coach changes a field from its chip: its kind, required or not, or removes it.</summary>
     public void ChangeField(FormField field, FormFieldKind? kind = null, bool? required = null, bool remove = false)
     {
         if (IsLocked)
         {
-            FormError = LockedFieldsText;
+            DocumentError = LockedFieldsText;
             return;
         }
         var marker = remove ? string.Empty : FormFields.MarkerFor(kind ?? field.Kind, required ?? field.Required);
@@ -103,6 +109,10 @@ public partial class FormEditorViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string? InfoMessage { get; set; }
+
+    /// <summary>A problem with the document, shown on its card.</summary>
+    [ObservableProperty]
+    public partial string? DocumentError { get; set; }
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
@@ -138,7 +148,8 @@ public partial class FormEditorViewModel : ViewModelBase
     /// <summary>«Εισαγωγή από Word»: the .docx's text, keeping headings, lists and bold.</summary>
     public void ImportDocx(Stream docx)
     {
-        FormError = null;
+        DocumentError = null;
+        InfoMessage = null;
         string markup;
         try
         {
@@ -146,13 +157,13 @@ public partial class FormEditorViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            FormError = ex is InvalidDataException ? ex.Message : $"Το αρχείο Word δεν διαβάστηκε: {ex.Message}";
+            DocumentError = ex is InvalidDataException ? ex.Message : $"Το αρχείο Word δεν διαβάστηκε: {ex.Message}";
             return;
         }
 
         if (markup.Length == 0)
         {
-            FormError = "Το αρχείο Word δεν έχει κείμενο.";
+            DocumentError = "Το αρχείο Word δεν έχει κείμενο.";
             return;
         }
 
@@ -160,9 +171,10 @@ public partial class FormEditorViewModel : ViewModelBase
         // A document without blanks is still there to be filled in: the athlete edits the text.
         var withFields = FormFields.FromBlanks(markup);
         var count = FormFields.Parse(withFields).Count;
-        if (IsLocked && count > 0)
+        // Submitted copies keep their answers by field number: only a document with the same fields.
+        if (IsLocked && !FormFields.Parse(withFields).SequenceEqual(FormFields.Parse(_existing?.Intro)))
         {
-            FormError = LockedFieldsText;
+            DocumentError = LockedFieldsText;
             return;
         }
         void Use(string what)
@@ -170,7 +182,7 @@ public partial class FormEditorViewModel : ViewModelBase
             Intro = count > 0 ? withFields : markup;
             IntroEditable = count == 0;
             InfoMessage = count > 0
-                ? $"{what} Βρέθηκαν {(count == 1 ? "1 πεδίο" : $"{count} πεδία")}: ο αθλητής συμπληρώνει μόνο αυτά. Πάτησε ένα πεδίο στην προεπισκόπηση για να το αλλάξεις ή να το διαγράψεις."
+                ? $"{what} Βρέθηκαν {(count == 1 ? "1 πεδίο" : $"{count} πεδία")}: ο αθλητής συμπληρώνει μόνο αυτά. "
                 : $"{what} Ο αθλητής θα μπορεί να το συμπληρώσει (μπορείς να το αλλάξεις παρακάτω).";
         }
 
@@ -183,6 +195,25 @@ public partial class FormEditorViewModel : ViewModelBase
         Confirm.Ask("Το κείμενο του Word θα αντικαταστήσει το κείμενο που έχει ήδη το έντυπο.", "Αντικατάσταση", () =>
         {
             Use("Το κείμενο αντικαταστάθηκε από το Word.");
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>The bin on the document's card.</summary>
+    [RelayCommand]
+    private void RemoveDocument()
+    {
+        DocumentError = null;
+        InfoMessage = null;
+        if (IsLocked && HasFields)
+        {
+            DocumentError = LockedFieldsText;
+            return;
+        }
+        Confirm.Ask("Το έγγραφο θα αφαιρεθεί από το έντυπο.", "Αφαίρεση", () =>
+        {
+            Intro = string.Empty;
+            IntroEditable = false;
             return Task.CompletedTask;
         });
     }
@@ -226,7 +257,7 @@ public partial class FormEditorViewModel : ViewModelBase
     {
         foreach (var q in Questions) q.Error = null;
         if (string.IsNullOrWhiteSpace(Title)) return "Δώσε τίτλο στο έντυπο.";
-        if (Questions.Count == 0 && string.IsNullOrWhiteSpace(Intro)) return "Γράψε κείμενο ή πρόσθεσε τουλάχιστον μία ερώτηση.";
+        if (Questions.Count == 0 && string.IsNullOrWhiteSpace(Intro)) return "Βάλε ένα έγγραφο από το Word ή πρόσθεσε τουλάχιστον μία ερώτηση.";
         // Submitted copies keep their answers by field number: the fields stay as they were.
         if (IsLocked && _existing is not null
             && !FormFields.Parse(_existing.Intro).SequenceEqual(FormFields.Parse(Intro)))

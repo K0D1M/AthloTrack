@@ -88,7 +88,7 @@
                         </TextBlock.IsVisible>
                     </TextBlock>
                     <!-- the athlete's answer (everyone sees it) -->
-                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding FromArchive}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsBeforeApp}">
                         <Border Background="{DynamicResource TintBrush}" CornerRadius="8" Padding="8,1" VerticalAlignment="Center">
                             <TextBlock Text="Αρχείο" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}" />
                         </Border>

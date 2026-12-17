@@ -168,11 +168,11 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- «Παλιό ασκησιολόγιο»: a new workout dated before today, from before the app -->
+                    <!-- «Παλιό ασκησιολόγιο»: a new workout dated before today -->
                     <Border IsVisible="{Binding IsPast}" Background="{DynamicResource NoticeBrush}"
                             BorderBrush="{DynamicResource NoticeBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Παλιό ασκησιολόγιο (πριν από την εφαρμογή)" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding PastTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="Αποθηκεύεται με το αποτέλεσμα που επιλέγεις. Δεν θα σταλεί ειδοποίηση στον αθλητή."
                                        FontSize="13" TextWrapping="Wrap" />
                             <WrapPanel ItemSpacing="10" LineSpacing="8">

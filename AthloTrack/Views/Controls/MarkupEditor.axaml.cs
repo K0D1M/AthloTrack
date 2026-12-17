@@ -25,6 +25,16 @@ public partial class MarkupEditor : UserControl
         set => SetValue(TextProperty, value);
     }
 
+    /// <summary>
+    /// The most characters that can be typed (0: no limit). A text already longer takes no typing at
+    /// all, so a whole document must have no limit.
+    /// </summary>
+    public int MaxLength
+    {
+        get => Editor.MaxLength;
+        set => Editor.MaxLength = value;
+    }
+
     private string _lastText = string.Empty;
     private bool _applying;
     private bool _syncing;
@@ -74,7 +84,7 @@ public partial class MarkupEditor : UserControl
         {
             _applying = false;
         }
-        PreviewText.Text = value;
+        if (Preview.IsVisible) PreviewText.Text = value;
     }
 
     private void PushText(string text)
@@ -88,7 +98,8 @@ public partial class MarkupEditor : UserControl
         {
             _syncing = false;
         }
-        PreviewText.Text = text;
+        // Built only while it shows: a long document takes a moment.
+        if (Preview.IsVisible) PreviewText.Text = text;
     }
 
     private void OnPreviewChanged(object? sender, RoutedEventArgs e)
@@ -133,22 +144,6 @@ public partial class MarkupEditor : UserControl
             if ((Editor.Text ?? string.Empty) != now) return;
             if (WorkoutMarkup.ContinueList(old, now, Editor.CaretIndex) is { } edit) Apply(edit);
         });
-    }
-
-    /// <summary>Puts text at the caret (over a selection), e.g. a form field's marker.</summary>
-    public void Insert(string insert)
-    {
-        var text = Editor.Text ?? string.Empty;
-        var start = Math.Min(Editor.SelectionStart, Editor.SelectionEnd);
-        var end = Math.Max(Editor.SelectionStart, Editor.SelectionEnd);
-        start = Math.Clamp(start, 0, text.Length);
-        end = Math.Clamp(end, start, text.Length);
-        // A space either side, unless there's one already (or the line starts/ends there).
-        if (start > 0 && text[start - 1] is not (' ' or '\n')) insert = " " + insert;
-        if (end < text.Length && text[end] is not (' ' or '\n')) insert += " ";
-        var caret = start + insert.Length;
-        Apply(new TextEdit(text[..start] + insert + text[end..], caret, caret));
-        Editor.Focus();
     }
 
     private void Apply(TextEdit edit)

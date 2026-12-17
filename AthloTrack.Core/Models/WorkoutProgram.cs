@@ -22,10 +22,19 @@ public sealed class WorkoutProgram
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>
-    /// A workout from before the app («Παλιό ασκησιολόγιο», 017): added already answered, with no
-    /// notification to the athlete.
+    /// Added for a day already past (017): saved already answered, with no notification to the
+    /// athlete. Not necessarily from before the app: see <see cref="IsBeforeApp"/>.
     /// </summary>
     public bool FromArchive { get; set; }
+
+    /// <summary>The app's first version (1.0).</summary>
+    public static readonly DateOnly AppStart = new(2026, 9, 29);
+
+    /// <summary>
+    /// «Αρχείο · πριν από την εφαρμογή»: only for a day before the app existed. A coach who writes
+    /// down yesterday's workout today also saves it as <see cref="FromArchive"/>.
+    /// </summary>
+    public bool IsBeforeApp => FromArchive && TargetDate < AppStart;
 
     /// <summary>The coach's «Διαβάστηκε»: not for an archived workout (it was never sent).</summary>
     public bool ShowRead => IsRead && !FromArchive;

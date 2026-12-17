@@ -78,7 +78,7 @@
                         <TextBlock Text="Συμπλήρωσε το κείμενο" FontWeight="SemiBold" />
                         <TextBlock Text="Γράψε μέσα στο κείμενο ό,τι ζητά (π.χ. στα κενά) ή άλλαξέ το. Υποβάλλεται μαζί με τις απαντήσεις."
                                    FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" />
-                        <controls:MarkupEditor Text="{Binding Document, Mode=TwoWay}" />
+                        <controls:MarkupEditor MaxLength="0" Text="{Binding Document, Mode=TwoWay}" />
                     </StackPanel>
 
                     <ItemsControl ItemsSource="{Binding Items}">

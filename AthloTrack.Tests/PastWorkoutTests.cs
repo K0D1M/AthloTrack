@@ -119,6 +119,39 @@ public sealed class PastWorkoutTests
         Assert.True(vm.IsPast);
     }
 
+    [Theory]
+    [InlineData("2026-09-28", true)]   // the day before the app's first version
+    [InlineData("2026-09-29", false)]
+    [InlineData("2026-12-10", false)]  // written down a day late
+    public void Only_a_day_before_the_app_has_the_archive_tag(string date, bool tagged)
+    {
+        var w = new WorkoutProgram
+        {
+            TargetDate = DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture), FromArchive = true,
+            AcceptedAt = DateTimeOffset.UtcNow, ReadAt = DateTimeOffset.UtcNow, CompletedAt = DateTimeOffset.UtcNow,
+        };
+
+        var item = new WorkoutListItemViewModel(w, "Γ", isCoach: true, athleteHasLogin: true);
+
+        Assert.Equal(tagged, w.IsBeforeApp);
+        Assert.Equal(tagged, item.HasMeta);
+        Assert.False(item.ShowReadReceipt); // still never sent to the athlete
+    }
+
+    [Fact]
+    public void The_form_says_before_the_app_only_for_such_a_day()
+    {
+        var vm = Create();
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.TargetDate = new DateTimeOffset(new DateTime(2026, 9, 28));
+        Assert.Contains("πριν από την εφαρμογή", vm.PastTitle);
+        vm.TargetDate = new DateTimeOffset(new DateTime(2026, 9, 29));
+        Assert.DoesNotContain("πριν από την εφαρμογή", vm.PastTitle);
+        Assert.Contains(nameof(vm.PastTitle), changed);
+    }
+
     [Fact]
     public void An_archived_workout_shows_its_tag_and_no_coach_prompts()
     {
@@ -130,7 +163,8 @@ public sealed class PastWorkoutTests
 
         var item = new WorkoutListItemViewModel(w, "Γ", isCoach: true, athleteHasLogin: true);
 
-        Assert.True(item.FromArchive);
+        Assert.True(item.IsBeforeApp);
+        Assert.Equal("Αρχείο · πριν από την εφαρμογή", item.MetaText);
         Assert.False(item.ShowReadReceipt);
         Assert.False(item.CanRemind);
         Assert.False(item.CanCancel);

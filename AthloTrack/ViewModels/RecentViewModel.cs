@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AthloTrack.Core.Auth;
@@ -11,40 +12,255 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace AthloTrack.ViewModels;
 
-/// <summary>Πρόσφατα — welcome screen: recent athlete (coach) or unread notifications (athlete).</summary>
+/// <summary>
+/// Πρόσφατα, today first. Coach: today's workouts (or the next day that has some), what needs
+/// attention, the news. Athlete: their next workout with its answers, what they still owe, the news.
+/// The workouts come from a <see cref="WorkoutsViewModel"/> of its own: the same loading, offline
+/// copy, answers and «Σίγουρα;» as Προπονήσεις.
+/// </summary>
 public partial class RecentViewModel : ViewModelBase, IRefreshable
 {
+    /// <summary>An unanswered workout older than this no longer asks for attention here.</summary>
+    internal const int AttentionDays = 14;
+
+    /// <summary>Rows shown at first in «Χρειάζονται προσοχή» and «Νέα».</summary>
+    internal const int Rows = 5;
+
+    private static readonly string[] Days = ["Κυριακή", "Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο"];
+
     /// <summary>Pull down / ⟳: reload in place (a load already running covers it).</summary>
     public Task RefreshAsync() => IsLoading ? Task.CompletedTask : LoadAsync();
 
     private readonly SessionState _session;
-    private readonly IAthleteRepository _athletes;
     private readonly INotificationRepository _notifications;
     private readonly IAvatarService _avatars;
     private readonly ICoachRepository _coaches;
     private readonly IFormRepository? _forms;
 
-    public RecentViewModel(SessionState session, IAthleteRepository athletes, INotificationRepository notifications, IAvatarService avatars, ICoachRepository coaches,
-        PushPromptViewModel pushPrompt, IFormRepository? forms = null)
+    public RecentViewModel(SessionState session, IAthleteRepository athletes, INotificationRepository notifications, IAvatarService avatars,
+        ICoachRepository coaches, PushPromptViewModel pushPrompt, IWorkoutRepository workouts, IFormRepository? forms = null,
+        AthloTrack.Services.WorkoutAnswerSettings? answerSettings = null)
     {
         _forms = forms;
         Push = pushPrompt;
         _avatars = avatars;
         _coaches = coaches;
         _session = session;
-        _athletes = athletes;
         _notifications = notifications;
-        // Greek greets in the vocative: «Χαίρε, Γιώργο!» (not «Γιώργος»).
-        WelcomeMessage = $"Χαίρε, {AthloTrack.Core.Text.GreekVocative.Of(_session.DisplayName)}".TrimEnd(',', ' ') + "!";
-        _ = LoadAsync();
-        if (session.Role == UserRole.Athlete) _ = LoadOpenFormsAsync();
-        if (session.IsCoach) _ = LoadRecentFormsAsync();
+        // Without preferences: the filter and order chosen in Προπονήσεις are that page's.
+        Workouts = new WorkoutsViewModel(workouts, athletes, session, answerSettings);
+        Workouts.Loaded += ShowWorkouts; // again after every answer
+        _ = LoadAsync(Workouts.FirstLoad);
     }
+
+    public WorkoutsViewModel Workouts { get; }
+
+    /// <summary>The clock; a test can fix it.</summary>
+    public Func<DateTime> Now { get; set; } = () => DateTime.Now;
+
+    private DateOnly Today => DateOnly.FromDateTime(Now());
+
+    public bool IsCoach => _session.IsCoach;
+    public bool IsAthlete => _session.Role == UserRole.Athlete;
+
+    // ---------------- the greeting ----------------
+
+    /// <summary>«Καλημέρα, Γιώργο» (in the vocative), «Καλησπέρα» from noon.</summary>
+    public string Greeting
+    {
+        get
+        {
+            var hello = Now().Hour is >= 4 and < 12 ? "Καλημέρα" : "Καλησπέρα";
+            var first = (_session.DisplayName ?? string.Empty).Trim().Split(' ')[0];
+            return first.Length == 0 ? hello : $"{hello}, {AthloTrack.Core.Text.GreekVocative.Of(first)}";
+        }
+    }
+
+    /// <summary>«Πέμπτη 17/12».</summary>
+    public string DateText => $"{Days[(int)Today.DayOfWeek]} {Ddmm(Today)}";
+
+    private static string Ddmm(DateOnly d) => d.ToString("dd/MM", CultureInfo.InvariantCulture);
+
+    // ---------------- the coach's counters ----------------
+
+    [ObservableProperty]
+    public partial int TodayCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOverdue))]
+    public partial int OverdueCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingForms))]
+    public partial int PendingFormsCount { get; set; }
+
+    public bool HasOverdue => OverdueCount > 0;
+    public bool HasPendingForms => PendingFormsCount > 0;
+
+    /// <summary>Open Προπονήσεις on one of its chips.</summary>
+    public event Action<WorkoutFilter>? OpenWorkoutsRequested;
+
+    /// <summary>Open Έντυπα.</summary>
+    public event Action? OpenFormsRequested;
+
+    [RelayCommand]
+    private void ShowToday() => OpenWorkoutsRequested?.Invoke(WorkoutFilter.Today);
+
+    [RelayCommand]
+    private void ShowOverdue() => OpenWorkoutsRequested?.Invoke(WorkoutFilter.Open);
+
+    [RelayCommand]
+    private void ShowAllWorkouts() => OpenWorkoutsRequested?.Invoke(WorkoutFilter.All);
+
+    [RelayCommand]
+    private void ShowAllForms() => OpenFormsRequested?.Invoke();
+
+    // ---------------- Σήμερα, or the next day with workouts (coach) ----------------
+
+    public ObservableCollection<RecentRow> DayRows { get; } = new();
+
+    /// <summary>«Σήμερα», «Αύριο», «Επόμενες: Δευτέρα 21/12».</summary>
+    [ObservableProperty]
+    public partial string DayTitle { get; set; } = "Σήμερα";
+
+    /// <summary>«Καμία προπόνηση σήμερα», above the next day's.</summary>
+    [ObservableProperty]
+    public partial string? DayNote { get; set; }
+
+    /// <summary>Coach: the day's section shows (once loaded).</summary>
+    public bool ShowDay => IsCoach && !ShowSkeleton;
+
+    /// <summary>A workout was tapped: the shell opens it on the athlete's profile.</summary>
+    public event Action<Guid, Guid>? OpenWorkoutRequested;
+
+    // ---------------- Χρειάζονται προσοχή ----------------
+
+    private List<RecentRow> _attention = [];
+    private bool _allAttention;
+
+    /// <summary>The first <see cref="Rows"/>, or all after «Εμφάνιση όλων».</summary>
+    public IReadOnlyList<RecentRow> AttentionRows => _allAttention ? _attention : _attention.Take(Rows).ToList();
+
+    public bool HasAttention => _attention.Count > 0 && !ShowSkeleton;
+    public bool HasMoreAttention => !_allAttention && _attention.Count > Rows;
+    public string MoreAttentionText => $"Εμφάνιση όλων ({_attention.Count})";
+
+    [RelayCommand]
+    private void ShowAllAttention()
+    {
+        _allAttention = true;
+        OnAttentionChanged();
+    }
+
+    private void OnAttentionChanged()
+    {
+        OnPropertyChanged(nameof(AttentionRows));
+        OnPropertyChanged(nameof(HasAttention));
+        OnPropertyChanged(nameof(HasMoreAttention));
+        OnPropertyChanged(nameof(MoreAttentionText));
+    }
+
+    /// <summary>A form's copy was tapped: the shell opens it.</summary>
+    public event Action<Guid>? OpenFormRequested;
+
+    [RelayCommand]
+    private void OpenRow(RecentRow? row)
+    {
+        if (row?.FormCopyId is { } copy) OpenFormRequested?.Invoke(copy);
+        else if (row?.WorkoutId is { } workout) OpenWorkoutRequested?.Invoke(row.AthleteId, workout);
+    }
+
+    /// <summary>The forms not submitted yet, with their titles.</summary>
+    private IReadOnlyList<(FormAssignment Copy, string Title)> _openForms = [];
+
+    /// <summary>Rebuilds the day and the attention list from what is loaded.</summary>
+    private void ShowWorkouts()
+    {
+        var today = Today;
+        var all = Workouts.WorkoutPrograms;
+        var athletes = Workouts.AthleteRecords.ToDictionary(a => a.Id);
+        string NameOf(Guid id) => athletes.TryGetValue(id, out var a) ? a.FullName : "—";
+
+        OverdueCount = all.Count(w => w.IsOverdue);
+        var planned = all.Where(w => !w.Program.IsCancelled).ToList();
+        TodayCount = planned.Count(w => w.Program.TargetDate == today);
+
+        if (IsCoach)
+        {
+            // Today, also what was cancelled (dimmed by its pill); or the next day that has any.
+            var day = TodayCount > 0 ? today
+                : planned.Where(w => w.Program.TargetDate > today).Select(w => (DateOnly?)w.Program.TargetDate).Min();
+            DayRows.Clear();
+            foreach (var w in all.Where(w => w.Program.TargetDate == day)
+                         .OrderBy(w => w.Program.IsCancelled).ThenBy(w => w.Program.StartTime ?? TimeOnly.MaxValue).ThenBy(w => w.AthleteName))
+                DayRows.Add(new RecentRow(w.AthleteName, w.HasTime ? $"{w.TimeText} · {w.Preview}" : w.Preview)
+                    { AthleteId = w.Program.AthleteId, WorkoutId = w.Program.Id, Workout = w });
+            DayTitle = day is not { } d || d == today ? "Σήμερα"
+                : d == today.AddDays(1) ? "Αύριο" : $"{Days[(int)d.DayOfWeek]} {Ddmm(d)}";
+            DayNote = day == today ? null
+                : day is null ? "Καμία προπόνηση σήμερα, ούτε προγραμματισμένη." : "Καμία προπόνηση σήμερα. Οι επόμενες:";
+        }
+
+        var rows = new List<RecentRow>();
+        // Unanswered workouts of the last two weeks: one row per athlete, the latest first.
+        foreach (var group in all.Where(w => w.IsOverdue && w.Program.TargetDate >= today.AddDays(-AttentionDays))
+                     .OrderByDescending(w => w.Program.TargetDate).GroupBy(w => w.Program.AthleteId))
+        {
+            var last = group.First();
+            var n = group.Count();
+            var date = Ddmm(last.Program.TargetDate);
+            var text = n > 1 ? $"{n} ασκησιολόγια χωρίς απάντηση · τελευταίο {date}" : $"Ασκησιολόγιο {date} χωρίς απάντηση";
+            rows.Add(new RecentRow(IsCoach ? last.AthleteName : text, IsCoach ? text : "Ολοκληρώθηκε ή όχι; Πάτησε για να απαντήσεις.")
+                { AthleteId = group.Key, WorkoutId = last.Program.Id, IsOverdue = true });
+        }
+        foreach (var (copy, title) in _openForms)
+            rows.Add(IsCoach
+                ? new RecentRow(NameOf(copy.AthleteId), $"Δεν έχει υποβάλει το έντυπο «{title}»") { AthleteId = copy.AthleteId, FormCopyId = copy.Id }
+                : new RecentRow("Έντυπο να συμπληρώσεις", title) { FormCopyId = copy.Id });
+        _attention = rows;
+        OnAttentionChanged();
+        OnPropertyChanged(nameof(ShowNoNext));
+
+        LoadPhotos(DayRows.Concat(rows).Where(_ => IsCoach)
+            .Select(r => (athletes.GetValueOrDefault(r.AthleteId)?.ProfileImagePath, (Action<byte[]?>)(p => r.Photo = p))));
+    }
+
+    private async Task LoadFormsAsync()
+    {
+        if (_forms is null) return;
+        try
+        {
+            var copiesTask = IsCoach ? _forms.GetAllAssignmentsAsync()
+                : _session.ProfileId is { } me ? _forms.GetAssignmentsForAthleteAsync(me)
+                : Task.FromResult<IReadOnlyList<FormAssignment>>([]);
+            var formsTask = _forms.GetFormsAsync(); // an athlete gets only the ones sent to them
+            var copies = await copiesTask;
+            var titles = (await formsTask).ToDictionary(f => f.Id, f => f.Title);
+            _openForms = copies.Where(c => !c.IsSubmitted && titles.ContainsKey(c.FormId))
+                .OrderByDescending(c => c.CreatedAt).Select(c => (c, titles[c.FormId])).ToList();
+            PendingFormsCount = _openForms.Count;
+        }
+        catch (Exception ex)
+        {
+            // 018 not run yet, or offline: no forms here.
+            Console.WriteLine($"[AthloTrack] Πρόσφατα, forms: {ex.Message}");
+        }
+    }
+
+    // ---------------- Νέα ----------------
 
     public ObservableCollection<AppNotification> Notifications { get; } = new();
 
-    /// <summary>The notifications as shown: the person's photo with a badge, their name in bold.</summary>
+    /// <summary>The notifications: the person's photo with a badge, their name in bold.</summary>
     public ObservableCollection<NotificationItem> NotificationItems { get; } = new();
+
+    private bool _allNews;
+
+    /// <summary>The first <see cref="Rows"/>, or all after «Περισσότερα».</summary>
+    public IReadOnlyList<NotificationItem> NewsRows => _allNews ? NotificationItems.ToList() : NotificationItems.Take(Rows).ToList();
+
+    public bool HasMoreNews => !_allNews && NotificationItems.Count > Rows;
+    public string MoreNewsText => $"Περισσότερα ({NotificationItems.Count - Rows})";
 
     /// <summary>«5 νέες», «1 νέα», «Όλα ενημερωμένα».</summary>
     public string NotificationsSummary => NotificationItems.Count switch
@@ -57,6 +273,13 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
     public bool HasNotifications => NotificationItems.Count > 0;
 
     [RelayCommand]
+    private void ShowAllNews()
+    {
+        _allNews = true;
+        OnNotificationsChanged();
+    }
+
+    [RelayCommand]
     private Task OpenItemAsync(NotificationItem? item) => OpenNotificationAsync(item?.Notification);
 
     [RelayCommand]
@@ -64,140 +287,36 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
 
     /// <summary>«Ανάγνωση όλων».</summary>
     [RelayCommand]
-    private async Task MarkAllReadAsync()
-    {
-        foreach (var n in Notifications.ToList()) await MarkReadAsync(n);
-    }
+    private Task MarkAllReadAsync() => Task.WhenAll(Notifications.ToList().Select(MarkReadAsync));
 
     /// <summary>Rebuilds the shown list; the photos follow, one download per person.</summary>
-    private void ShowNotifications(Func<AppNotification, (string? Name, string? PhotoPath)> person)
+    private void ShowNotifications(IReadOnlyList<AppNotification> unread, Func<AppNotification, (string? Name, string? PhotoPath)> person)
     {
+        Notifications.Clear();
         NotificationItems.Clear();
-        var byPath = new Dictionary<string, List<NotificationItem>>();
-        foreach (var n in Notifications)
+        var photos = new List<(string?, Action<byte[]?>)>();
+        foreach (var n in unread)
         {
+            Notifications.Add(n);
             var (name, path) = person(n);
             var item = new NotificationItem(n, name);
             NotificationItems.Add(item);
-            if (path is not null)
-            {
-                if (!byPath.TryGetValue(path, out var list)) byPath[path] = list = new();
-                list.Add(item);
-            }
+            photos.Add((path, p => item.Photo = p));
         }
         OnNotificationsChanged();
-        foreach (var (path, items) in byPath) _ = LoadNotificationPhotoAsync(path, items);
-    }
-
-    private async Task LoadNotificationPhotoAsync(string path, List<NotificationItem> items)
-    {
-        try
-        {
-            var photo = await _avatars.GetAsync(path);
-            foreach (var i in items) i.Photo = photo;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[AthloTrack] Notification photo: {ex.Message}");
-        }
+        LoadPhotos(photos);
     }
 
     private void OnNotificationsChanged()
     {
+        OnPropertyChanged(nameof(NewsRows));
+        OnPropertyChanged(nameof(HasMoreNews));
+        OnPropertyChanged(nameof(MoreNewsText));
         OnPropertyChanged(nameof(NotificationsSummary));
         OnPropertyChanged(nameof(HasNotifications));
     }
 
-    /// <summary>Athlete: forms still to fill in («Έντυπο να συμπληρώσεις: …»).</summary>
-    public ObservableCollection<OpenFormItem> OpenForms { get; } = new();
-
-    /// <summary>An open form was tapped: the shell opens its fill-in page.</summary>
-    public event Action<Guid>? OpenFormRequested;
-
-    [RelayCommand]
-    private void OpenForm(OpenFormItem? item)
-    {
-        if (item is not null) OpenFormRequested?.Invoke(item.AssignmentId);
-    }
-
-    /// <summary>Coach: the 3 latest submitted copies on the «Έντυπα» card.</summary>
-    public ObservableCollection<CompletedFormItem> RecentForms { get; } = new();
-
-    /// <summary>The coach has sent forms: the card shows.</summary>
-    [ObservableProperty]
-    public partial bool HasFormsCard { get; set; }
-
-    /// <summary>«Υποβλήθηκαν πρόσφατα · 2 σε εκκρεμότητα».</summary>
-    [ObservableProperty]
-    public partial string FormsCardSummary { get; set; } = string.Empty;
-
-    /// <summary>«Όλα τα έντυπα ›»: Έντυπα, on «Συμπληρωμένα».</summary>
-    public event Action? OpenFormsRequested;
-
-    [RelayCommand]
-    private void ShowAllForms() => OpenFormsRequested?.Invoke();
-
-    [RelayCommand]
-    private void OpenRecentForm(CompletedFormItem? item)
-    {
-        if (item is not null) OpenFormRequested?.Invoke(item.CopyId);
-    }
-
-    private async Task LoadRecentFormsAsync()
-    {
-        if (_forms is null) return;
-        try
-        {
-            // All three at once (one wait instead of three).
-            var copiesTask = _forms.GetAllAssignmentsAsync();
-            var formsTask = _forms.GetFormsAsync();
-            var athletesTask = _athletes.GetAllAsync();
-            var copies = await copiesTask;
-            if (copies.Count == 0) return;
-            var titles = (await formsTask).ToDictionary(f => f.Id, f => f.Title);
-            var names = (await athletesTask).ToDictionary(a => a.Id, a => a.FullName);
-            RecentForms.Clear();
-            foreach (var c in copies.Where(c => c.SubmittedAt is not null && titles.ContainsKey(c.FormId))
-                         .OrderByDescending(c => c.SubmittedAt).Take(3))
-                RecentForms.Add(new CompletedFormItem(c.Id, names.GetValueOrDefault(c.AthleteId) ?? "—", titles[c.FormId],
-                    c.SubmittedAtLocal!.Value));
-            var pending = copies.Count(c => !c.IsSubmitted);
-            var latest = RecentForms.Count > 0 ? "Υποβλήθηκαν πρόσφατα" : "Κανένα δεν έχει υποβληθεί ακόμη";
-            FormsCardSummary = pending == 0 ? latest : pending == 1 ? $"{latest} · 1 σε εκκρεμότητα" : $"{latest} · {pending} σε εκκρεμότητα";
-            HasFormsCard = true;
-        }
-        catch (Exception ex)
-        {
-            // 018 not run yet, or offline: no card.
-            Console.WriteLine($"[AthloTrack] Recent forms: {ex.Message}");
-        }
-    }
-
-    private async Task LoadOpenFormsAsync()
-    {
-        if (_forms is null || _session.ProfileId is not { } athleteId) return;
-        try
-        {
-            var copiesTask = _forms.GetAssignmentsForAthleteAsync(athleteId);
-            var formsTask = _forms.GetFormsAsync(); // only the ones sent to this athlete
-            var copies = await copiesTask;
-            var forms = await formsTask;
-            OpenForms.Clear();
-            foreach (var c in copies)
-            {
-                if (c.IsSubmitted) continue;
-                var form = System.Linq.Enumerable.FirstOrDefault(forms, f => f.Id == c.FormId);
-                if (form is not null) OpenForms.Add(new OpenFormItem(c.Id, form.Title));
-            }
-        }
-        catch (Exception ex)
-        {
-            // 018 not run yet, or offline: no card.
-            Console.WriteLine($"[AthloTrack] Open forms: {ex.Message}");
-        }
-    }
-
-    /// <summary>A notification card was tapped: the shell opens the workout it's about.</summary>
+    /// <summary>A notification was tapped: the shell opens what it's about.</summary>
     public event Action<AppNotification>? OpenNotificationRequested;
 
     [RelayCommand]
@@ -207,56 +326,6 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
         await MarkReadAsync(notification); // seen: it leaves the list
         OpenNotificationRequested?.Invoke(notification);
     }
-
-    /// <summary>Web: a banner offering to turn on notifications, until they're on.</summary>
-    public PushPromptViewModel Push { get; }
-
-    public bool IsCoach => _session.IsCoach;
-    public bool IsAthlete => _session.Role == UserRole.Athlete;
-
-    [ObservableProperty]
-    public partial string WelcomeMessage { get; set; } = "Χαίρε!";
-
-    [ObservableProperty]
-    public partial string? RecentAthleteName { get; set; }
-
-    [ObservableProperty]
-    public partial string? RecentAthleteSummary { get; set; }
-
-    /// <summary>Photo of the most recent athlete; null shows the initial.</summary>
-    [ObservableProperty]
-    public partial byte[]? RecentAthletePhoto { get; set; }
-
-    [ObservableProperty]
-    public partial string? RecentAthleteInitial { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasRecentAthlete { get; set; }
-
-    // Athlete home: their coach
-    [ObservableProperty]
-    public partial string? CoachName { get; set; }
-
-    [ObservableProperty]
-    public partial string? CoachInitial { get; set; }
-
-    [ObservableProperty]
-    public partial byte[]? CoachPhoto { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasCoach { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSkeleton))]
-    public partial bool IsLoading { get; set; }
-
-    /// <summary>
-    /// The first load is running: show placeholders shaped like the content. Later reloads keep
-    /// the content and only show the loading line.
-    /// </summary>
-    public bool ShowSkeleton => IsLoading && !_hasLoaded;
-
-    private bool _hasLoaded;
 
     [RelayCommand]
     private async Task MarkReadAsync(AppNotification? notification)
@@ -276,81 +345,132 @@ public partial class RecentViewModel : ViewModelBase, IRefreshable
         }
     }
 
-    private async Task LoadRecentPhotoAsync(string? path)
+    /// <summary>One download per photo, for every row that shows it.</summary>
+    private void LoadPhotos(IEnumerable<(string? Path, Action<byte[]?> Show)> rows)
     {
-        RecentAthletePhoto = await _avatars.GetAsync(path);
+        foreach (var group in rows.Where(r => r.Path is not null).GroupBy(r => r.Path, r => r.Show).ToList())
+            _ = LoadAsync(group.Key, group.ToList());
+
+        async Task LoadAsync(string? path, List<Action<byte[]?>> show)
+        {
+            try
+            {
+                var photo = await _avatars.GetAsync(path);
+                foreach (var s in show) s(photo);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AthloTrack] Πρόσφατα, photo: {ex.Message}");
+            }
+        }
     }
 
-    private async Task LoadAsync()
+    // ---------------- the athlete's coach, the push banner, loading ----------------
+
+    /// <summary>Web: a banner offering to turn on notifications, until they're on.</summary>
+    public PushPromptViewModel Push { get; }
+
+    [ObservableProperty]
+    public partial string? CoachName { get; set; }
+
+    [ObservableProperty]
+    public partial string? CoachInitial { get; set; }
+
+    [ObservableProperty]
+    public partial byte[]? CoachPhoto { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasCoach { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSkeleton), nameof(ShowContent), nameof(ShowDay), nameof(HasAttention), nameof(ShowNoNext))]
+    public partial bool IsLoading { get; set; }
+
+    /// <summary>
+    /// The first load is running: show placeholders shaped like the content. Later reloads keep
+    /// the content and only show the loading line.
+    /// </summary>
+    public bool ShowSkeleton => IsLoading && !_hasLoaded;
+
+    public bool ShowContent => !ShowSkeleton;
+
+    /// <summary>Athlete: nothing planned, so no next-workout card.</summary>
+    public bool ShowNoNext => IsAthlete && ShowContent && !Workouts.HasNext;
+
+    private bool _hasLoaded;
+
+    private Task LoadAsync() => LoadAsync(Workouts.LoadAsync());
+
+    /// <summary>Everything at once; each part fails on its own (offline, the workouts still show).</summary>
+    private async Task LoadAsync(Task workouts)
     {
         IsLoading = true;
         try
         {
-            if (_session.Role == UserRole.Athlete && _session.ProfileId is { } athleteId)
-            {
-                // The notifications and the coach at once.
-                var athleteUnreadTask = _notifications.GetUnreadForAthleteAsync(athleteId);
-                var coachTask = _session.CoachId is { } coachId ? _coaches.GetByIdAsync(coachId) : Task.FromResult<Coach?>(null);
-                Notifications.Clear();
-                foreach (var n in await athleteUnreadTask)
-                    Notifications.Add(n);
-
-                string? coachName = null, coachPhoto = null;
-                if (await coachTask is { } coach)
-                {
-                    CoachName = coach.FullName;
-                    CoachInitial = coach.FullName.Length > 0 ? coach.FullName.Substring(0, 1).ToUpperInvariant() : "?";
-                    HasCoach = true;
-                    coachName = coach.FullName;
-                    coachPhoto = coach.ProfileImagePath;
-                }
-                // An athlete's notifications come from their coach.
-                ShowNotifications(_ => (coachName, coachPhoto));
-                if (coachPhoto is not null) CoachPhoto = await _avatars.GetAsync(coachPhoto);
-                return;
-            }
-
-            // Coach: e.g. "Ο/Η ... ολοκλήρωσε το ασκησιολόγιο".
-            // The notifications and the athletes at once.
-            var unreadTask = _notifications.GetUnreadForCoachAsync();
-            var athletesTask = _athletes.GetAllAsync();
-            Notifications.Clear();
-            foreach (var n in await unreadTask)
-                Notifications.Add(n);
-            // A coach's notifications are about an athlete: their name and photo.
-            var list = await athletesTask;
-            var athletes = list.ToDictionary(a => a.Id);
-            ShowNotifications(n => athletes.TryGetValue(n.AthleteId, out var a) ? (a.FullName, a.ProfileImagePath) : (null, null));
-
-            // The most recently updated athlete: from the list already here (no extra request).
-            var athlete = list.MaxBy(a => a.UpdatedAt);
-            if (athlete is not null)
-            {
-                RecentAthleteName = athlete.FullName;
-                HasRecentAthlete = true;
-                RecentAthleteInitial = athlete.FullName.Length > 0 ? athlete.FullName.Substring(0, 1).ToUpperInvariant() : "?";
-                _ = LoadRecentPhotoAsync(athlete.ProfileImagePath);
-                var parts = new System.Collections.Generic.List<string>();
-                if (athlete.HeightCm is { } h) parts.Add($"Ύψος: {h} cm");
-                if (athlete.DateOfBirth is { } dob) parts.Add($"Γεν.: {dob:dd/MM/yyyy}");
-                parts.Add($"Ενημερώθηκε: {athlete.UpdatedAt.LocalDateTime:dd/MM/yyyy}");
-                RecentAthleteSummary = string.Join("  •  ", parts);
-            }
-            else
-            {
-                RecentAthleteName = "Δεν υπάρχουν αθλητές ακόμη.";
-            }
-        }
-        catch (Exception ex)
-        {
-            // The athlete home has no visible error slot; keep the cause in the console.
-            Console.WriteLine($"[AthloTrack] Πρόσφατα failed to load: {ex.Message}");
-            RecentAthleteSummary = ex.Message;
+            await Task.WhenAll(workouts, LoadFormsAsync(), LoadNewsAsync(workouts));
         }
         finally
         {
             _hasLoaded = true;
+            ShowWorkouts(); // now with the forms
             IsLoading = false;
+            OnPropertyChanged(nameof(Greeting));
+            OnPropertyChanged(nameof(DateText));
         }
     }
+
+    private async Task LoadNewsAsync(Task workouts)
+    {
+        try
+        {
+            if (IsAthlete && _session.ProfileId is { } athleteId)
+            {
+                var unreadTask = _notifications.GetUnreadForAthleteAsync(athleteId);
+                var coach = _session.CoachId is { } coachId ? await _coaches.GetByIdAsync(coachId) : null;
+                if (coach is not null)
+                {
+                    CoachName = coach.FullName;
+                    CoachInitial = coach.FullName.Length > 0 ? coach.FullName[..1].ToUpperInvariant() : "?";
+                    HasCoach = true;
+                    LoadPhotos([(coach.ProfileImagePath, p => CoachPhoto = p)]);
+                }
+                // An athlete's notifications come from their coach.
+                ShowNotifications(await unreadTask, _ => (coach?.FullName, coach?.ProfileImagePath));
+            }
+            else if (IsCoach)
+            {
+                var unread = await _notifications.GetUnreadForCoachAsync();
+                await workouts; // the athletes' names and photos come with them
+                var athletes = Workouts.AthleteRecords.ToDictionary(a => a.Id);
+                ShowNotifications(unread, n => athletes.TryGetValue(n.AthleteId, out var a) ? (a.FullName, a.ProfileImagePath) : (null, null));
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[AthloTrack] Πρόσφατα, news: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>A row on Πρόσφατα: a workout of the day, or something that needs attention.</summary>
+public sealed partial class RecentRow(string title, string text) : ObservableObject
+{
+    public string Title { get; } = title;
+    public string Text { get; } = text;
+    public bool HasText => Text.Length > 0;
+    public string Initial => Title.Length > 0 ? Title[..1].ToUpperInvariant() : "?";
+
+    public Guid AthleteId { get; init; }
+    public Guid? WorkoutId { get; init; }
+    public Guid? FormCopyId { get; init; }
+
+    /// <summary>The day's workout, for its status pill.</summary>
+    public WorkoutListItemViewModel? Workout { get; init; }
+
+    public bool IsOverdue { get; init; }
+    public bool IsForm => FormCopyId is not null;
+
+    /// <summary>The athlete's photo (coach); null shows the initial.</summary>
+    [ObservableProperty]
+    public partial byte[]? Photo { get; set; }
 }

@@ -1,0 +1,75 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AthloTrack.ViewModels"
+             xmlns:controls="using:AthloTrack.Views.Controls"
+             x:Class="AthloTrack.Views.Controls.NextWorkoutCard"
+             x:DataType="vm:WorkoutsViewModel">
+    <!-- The athlete's next workout with its answers: on Πρόσφατα and Προπονήσεις -->
+    <UserControl.Styles>
+        <Style Selector="PathIcon.when">
+            <Setter Property="Foreground" Value="{DynamicResource HeadingBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Border CornerRadius="16" Padding="14,12"
+            Background="{DynamicResource CardTintGradient}"
+            BorderBrush="{StaticResource BrandPrimaryBrush}" BorderThickness="1.5"
+            controls:SeenTracker.Command="{Binding WorkoutSeenCommand}"
+            controls:SeenTracker.CommandParameter="{Binding Next}">
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Επόμενη προπόνηση" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{DynamicResource HeadingBrush}" />
+                <Border Grid.Column="1" Classes="pill" Classes.pending="{Binding Next.StatusPending}"
+                        Classes.accepted="{Binding Next.StatusAccepted}">
+                    <TextBlock Text="{Binding Next.StatusText}" />
+                </Border>
+            </Grid>
+            <WrapPanel ItemSpacing="14" LineSpacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Classes="when" Data="{StaticResource CalendarIcon}" Width="18" Height="18" />
+                    <TextBlock Text="{Binding NextDayText}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding Next.HasTime}">
+                    <PathIcon Classes="when" Data="{StaticResource ClockIcon}" Width="18" Height="18" />
+                    <TextBlock Text="{Binding Next.TimeText}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock Text="{Binding NextHint}" FontSize="13" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="Η απάντηση θα σταλεί μόλις συνδεθείς" IsVisible="{Binding Next.Program.IsPendingSync}"
+                       FontSize="13" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" />
+            <controls:WorkoutPreview Text="{Binding Next.Content}" Title="{Binding NextDayText, StringFormat='Ασκησιολόγιο · {0}'}" />
+            <WrapPanel Margin="0,4,0,0" IsVisible="{Binding Next.CanAccept}">
+                <Button Classes="primary answer" Margin="0,0,8,6"
+                        Command="{Binding AcceptWorkoutCommand}" CommandParameter="{Binding Next}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource CheckCircleIcon}" />
+                        <TextBlock Text="Θα το κάνω" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="answer notdone" Margin="0,0,8,6"
+                        Command="{Binding DeclineWorkoutCommand}" CommandParameter="{Binding Next}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource CloseCircleIcon}" />
+                        <TextBlock Text="Δεν θα το κάνω" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <WrapPanel Margin="0,4,0,0" IsVisible="{Binding Next.CanComplete}">
+                <Button Classes="primary answer" Margin="0,0,8,6"
+                        Command="{Binding CompleteWorkoutCommand}" CommandParameter="{Binding Next}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource CheckCircleIcon}" />
+                        <TextBlock Text="Ολοκληρώθηκε" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="answer notdone" Margin="0,0,8,6"
+                        Command="{Binding NotCompleteWorkoutCommand}" CommandParameter="{Binding Next}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource CloseCircleIcon}" />
+                        <TextBlock Text="Δεν ολοκληρώθηκε" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -7,24 +7,45 @@ using AthloTrack.ViewModels;
 
 namespace AthloTrack.Views;
 
-public partial class FormEditorView : UserControl
+public partial class FormEditorView : UserControl, IHandlesBack
 {
+    private MenuFlyout? _menu;
+
+    /// <summary>Back closes an open field menu or question first, not the form with its unsaved changes.</summary>
+    public bool TryHandleBack()
+    {
+        if (_menu is { IsOpen: true } menu)
+        {
+            menu.Hide();
+            return true;
+        }
+        if (DataContext is not FormEditorViewModel { Confirm: { IsOpen: true } confirm }) return false;
+        confirm.CancelCommand.Execute(null);
+        return true;
+    }
+
     public FormEditorView()
     {
         InitializeComponent();
-        FieldsPreview.FieldTapped += OnFieldTapped;
+        DocumentView.FieldTapped += OnFieldTapped;
+        // A long document is cut, with «Εμφάνιση ολόκληρου» under it.
+        DocumentView.SizeChanged += (_, _) => UpdateExpand();
     }
 
-    /// <summary>«+ Κείμενο», «+ Κουτάκι», …: a field at the cursor (tick boxes optional, like Word's).</summary>
-    private void OnInsertField(object? sender, RoutedEventArgs e)
+    private const double FoldedHeight = 320;
+
+    private void OnToggleDocument(object? sender, RoutedEventArgs e)
     {
-        if ((sender as Control)?.Tag is not string tag || !Enum.TryParse<FormFieldKind>(tag, out var kind)) return;
-        if (DataContext is FormEditorViewModel { IsLocked: true } vm)
-        {
-            vm.FormError = "Κάποιος αθλητής έχει ήδη υποβάλει το έντυπο, οπότε τα πεδία δεν αλλάζουν. Για άλλα πεδία, φτιάξε «Αντίγραφο».";
-            return;
-        }
-        IntroEditor.Insert(FormFields.MarkerFor(kind, required: kind != FormFieldKind.Tick));
+        DocumentFrame.MaxHeight = double.IsInfinity(DocumentFrame.MaxHeight) ? FoldedHeight : double.PositiveInfinity;
+        UpdateExpand();
+    }
+
+    private void UpdateExpand()
+    {
+        var open = double.IsInfinity(DocumentFrame.MaxHeight);
+        DocumentView.Measure(new Avalonia.Size(Math.Max(1, DocumentView.Bounds.Width), double.PositiveInfinity));
+        ExpandButton.IsVisible = open || DocumentView.DesiredSize.Height > FoldedHeight - 20;
+        ExpandButton.Content = open ? "Σύμπτυξη" : "Εμφάνιση ολόκληρου";
     }
 
     /// <summary>A field's chip: its kind, required or not, or remove it.</summary>
@@ -50,6 +71,7 @@ public partial class FormEditorView : UserControl
         var remove = new MenuItem { Header = "Διαγραφή πεδίου" };
         remove.Click += (_, _) => vm.ChangeField(field, remove: true);
         menu.Items.Add(remove);
+        _menu = menu;
         menu.ShowAt(chip);
     }
 
@@ -83,7 +105,7 @@ public partial class FormEditorView : UserControl
         catch (Exception ex)
         {
             // async void: never let a picker error take the app down.
-            vm.FormError = $"Το αρχείο Word δεν άνοιξε: {ex.Message}";
+            vm.DocumentError = $"Το αρχείο Word δεν άνοιξε: {ex.Message}";
         }
     }
 }

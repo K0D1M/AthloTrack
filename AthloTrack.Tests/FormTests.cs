@@ -411,7 +411,8 @@ public sealed class FormTests
         Assert.Equal("Όνομα: [[Κείμενο]]\nΓέννηση: [[Ημερομηνία]]\nΦάρμακα; [[Κουτάκι (προαιρετικό)]] Ναι [[Κουτάκι (προαιρετικό)]] Όχι", vm.Intro);
         Assert.False(vm.IntroEditable); // the fields, not the whole text
         Assert.True(vm.HasFields);
-        Assert.Equal("4 πεδία", vm.FieldsText);
+        Assert.StartsWith("4 πεδία", vm.DocumentSummary);
+        Assert.Equal("Αντικατάσταση από Word", vm.ImportText);
         Assert.Contains("Βρέθηκαν 4 πεδία", vm.InfoMessage);
     }
 
@@ -440,6 +441,61 @@ public sealed class FormTests
         vm.Intro = "Ονοματεπώνυμο αθλητή: [[Κείμενο]]"; // the words may change
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Null(vm.FormError);
+    }
+
+    [Fact]
+    public async Task Replacing_or_removing_the_document_asks_first()
+    {
+        var form = Form(); // its text was typed in an earlier version of the app
+        var vm = new FormEditorViewModel(_forms, Sessions.Coach(_coachId), form);
+
+        vm.ImportDocx(Docx("Νέο κείμενο"));
+        Assert.True(vm.Confirm.IsOpen);
+        Assert.Equal(form.Intro, vm.Intro); // not yet
+        await vm.Confirm.ConfirmCommand.ExecuteAsync(null);
+        Assert.Equal("Νέο κείμενο", vm.Intro);
+
+        vm.RemoveDocumentCommand.Execute(null);
+        Assert.True(vm.HasDocument);
+        await vm.Confirm.ConfirmCommand.ExecuteAsync(null);
+        Assert.False(vm.HasDocument);
+        Assert.False(vm.IntroEditable);
+        Assert.False(vm.CanChooseIntroEditable);
+        Assert.Equal("Εισαγωγή από Word", vm.ImportText);
+    }
+
+    [Fact]
+    public async Task Text_typed_in_an_earlier_version_is_kept_when_only_the_title_changes()
+    {
+        var form = await _forms.SaveFormAsync(Form());
+        var vm = new FormEditorViewModel(_forms, Sessions.Coach(_coachId), form) { Title = "Άλλος τίτλος" };
+        FormDefinition? saved = null;
+        vm.Saved += f => saved = f;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Άλλος τίτλος", saved!.Title);
+        Assert.Equal("## Οδηγίες\n- Συμπλήρωσε τα πάντα.", saved.Intro);
+    }
+
+    [Fact]
+    public void A_submitted_form_takes_only_a_document_with_the_same_fields()
+    {
+        var form = Form();
+        form.Intro = "Όνομα: [[Κείμενο]]";
+        var vm = new FormEditorViewModel(_forms, Sessions.Coach(_coachId), form, locked: true);
+
+        vm.ImportDocx(Docx("Όνομα: ____", "Γέννηση: __/__/____"));
+        Assert.Contains("τα πεδία δεν αλλάζουν", vm.DocumentError);
+        Assert.False(vm.Confirm.IsOpen);
+
+        vm.RemoveDocumentCommand.Execute(null);
+        Assert.Contains("τα πεδία δεν αλλάζουν", vm.DocumentError);
+        Assert.False(vm.Confirm.IsOpen);
+
+        vm.ImportDocx(Docx("Ονοματεπώνυμο: ____")); // only the words changed
+        Assert.Null(vm.DocumentError);
+        Assert.True(vm.Confirm.IsOpen);
     }
 
     [Fact]

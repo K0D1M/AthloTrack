@@ -12,7 +12,7 @@ public sealed class XlsxReaderTests
 
     /// <summary>A small .xlsx: sheets as (name, sheet XML body, hidden), shared strings and the styles part.</summary>
     internal static byte[] Build((string Name, string Body, bool Hidden)[] sheets, string[]? strings = null, string? styles = null,
-        string? workbookPr = null)
+        string? workbookPr = null, Dictionary<string, string>? extra = null)
     {
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
@@ -37,6 +37,7 @@ public sealed class XlsxReaderTests
                 $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{rels}</Relationships>");
             if (strings is not null)
                 Put("xl/sharedStrings.xml", $"<sst {Ns}>{string.Concat(strings.Select(s => $"<si><t>{s}</t></si>"))}</sst>");
+            foreach (var (path, text) in extra ?? []) Put(path, text);
             if (styles is not null) Put("xl/styles.xml", $"<styleSheet {Ns}>{styles}</styleSheet>");
         }
         return ms.ToArray();

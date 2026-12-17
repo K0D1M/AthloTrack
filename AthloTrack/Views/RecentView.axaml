@@ -1,0 +1,301 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:AthloTrack.ViewModels"
+             xmlns:views="using:AthloTrack.Views"
+             xmlns:controls="using:AthloTrack.Views.Controls"
+             x:Class="AthloTrack.Views.RecentView"
+             x:DataType="vm:RecentViewModel">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.section">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+        <!-- A row of a card; the line above the first one is hidden under the card's edge -->
+        <Style Selector="Button.recentrow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Margin" Value="0,-1,0,1" />
+            <Setter Property="Padding" Value="14,11" />
+            <Setter Property="MinHeight" Value="60" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.recentrow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource TintBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+        </Style>
+        <!-- The coach's counters -->
+        <Style Selector="Button.counter">
+            <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="16" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Button.counter:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource TintBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+        </Style>
+        <Style Selector="Button.counter TextBlock.number">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource HeadingBrush}" />
+        </Style>
+        <Style Selector="Button.counter TextBlock.label">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Button.counter.warn">
+            <Setter Property="Background" Value="{DynamicResource PillOverdueBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NoticeBorderBrush}" />
+        </Style>
+        <Style Selector="Button.counter.warn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PillOverdueBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PillOverdueTextBrush}" />
+        </Style>
+        <Style Selector="Button.counter.warn TextBlock.number, Button.counter.warn TextBlock.label">
+            <Setter Property="Foreground" Value="{DynamicResource PillOverdueTextBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <controls:PullRefresh>
+            <ScrollViewer>
+                <!-- A phone: one column. Wide: today on the left, attention and news on the right (RecentView.axaml.cs). -->
+                <Grid x:Name="Columns" Margin="16,18,16,28" MaxWidth="1120" RowDefinitions="Auto,Auto" ColumnDefinitions="*">
+                    <StackPanel x:Name="Main" Spacing="18">
+                        <!-- The greeting and the date -->
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="{Binding Greeting}" FontSize="24" FontWeight="Bold" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource HeadingBrush}" />
+                            <TextBlock Text="{Binding DateText}" FontSize="14" Foreground="{DynamicResource MutedTextBrush}" />
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding Workouts.ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
+                                   IsVisible="{Binding Workouts.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+                        <!-- Web: offer notifications until they're on (iPhone: after adding to the Home Screen) -->
+                        <Border IsVisible="{Binding Push.ShowBanner}" Background="{DynamicResource NoticeBrush}" CornerRadius="16" Padding="16"
+                                BorderBrush="{DynamicResource NoticeBorderBrush}" BorderThickness="1">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Ειδοποιήσεις στο κινητό" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Push.StatusText}" FontSize="13" TextWrapping="Wrap" />
+                                <Button Classes="primary" Content="Ενεργοποίηση" HorizontalAlignment="Left" Height="38"
+                                        Command="{Binding Push.EnableCommand}" IsVisible="{Binding Push.CanEnable}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- First load: placeholders shaped like the content -->
+                        <StackPanel Spacing="18" IsVisible="{Binding ShowSkeleton}">
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="{Binding IsCoach}">
+                                <Border Classes="skeleton" Height="66" CornerRadius="16" />
+                                <Border Grid.Column="1" Classes="skeleton" Height="66" CornerRadius="16" />
+                                <Border Grid.Column="2" Classes="skeleton" Height="66" CornerRadius="16" />
+                            </Grid>
+                            <Border Classes="skeleton" Width="120" Height="16" HorizontalAlignment="Left" />
+                            <Border Classes="skeleton" Height="180" CornerRadius="16" />
+                            <Border Classes="skeleton" Width="90" Height="16" HorizontalAlignment="Left" />
+                            <Border Classes="skeleton" Height="120" CornerRadius="16" />
+                        </StackPanel>
+
+                        <!-- Coach: how many today, unanswered, forms waiting; each opens its list -->
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="{Binding ShowDay}">
+                            <Button Classes="counter" Command="{Binding ShowTodayCommand}">
+                                <StackPanel>
+                                    <TextBlock Classes="number" Text="{Binding TodayCount}" />
+                                    <TextBlock Classes="label" Text="σήμερα" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="1" Classes="counter" Classes.warn="{Binding HasOverdue}" Command="{Binding ShowOverdueCommand}">
+                                <StackPanel>
+                                    <TextBlock Classes="number" Text="{Binding OverdueCount}" />
+                                    <TextBlock Classes="label" Text="εκπρόθεσμες" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Classes="counter" Command="{Binding ShowAllFormsCommand}">
+                                <StackPanel>
+                                    <TextBlock Classes="number" Text="{Binding PendingFormsCount}" />
+                                    <TextBlock Classes="label" Text="έντυπα" ToolTip.Tip="Έντυπα που δεν έχουν υποβληθεί" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <!-- Athlete: the next workout, with its answers -->
+                        <controls:NextWorkoutCard DataContext="{Binding Workouts}" IsVisible="{Binding HasNext}" />
+                        <Border Classes="card" IsVisible="{Binding ShowNoNext}" Padding="16,18">
+                            <TextBlock Text="Δεν έχεις επόμενη προπόνηση ακόμη." TextWrapping="Wrap" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                        </Border>
+
+                        <!-- Coach: today's workouts, or the next day's -->
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowDay}">
+                            <TextBlock Text="{Binding DayNote}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}"
+                                       IsVisible="{Binding DayNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !!DayRows.Count}">
+                                <TextBlock Classes="section" Text="{Binding DayTitle}" />
+                                <Button Grid.Column="1" Classes="showmore" Content="Όλες ›" Command="{Binding ShowAllWorkoutsCommand}" />
+                            </Grid>
+                            <Border Classes="card" IsVisible="{Binding !!DayRows.Count}">
+                                <ItemsControl ItemsSource="{Binding DayRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:RecentRow">
+                                            <Button Classes="recentrow"
+                                                    Command="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).OpenRowCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                                    <controls:Avatar Width="40" Height="40" Margin="0,0,12,0" Photo="{Binding Photo}" Initial="{Binding Initial}" />
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Text}" IsVisible="{Binding HasText}" FontSize="13" TextTrimming="CharacterEllipsis"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </StackPanel>
+                                                    <Border Grid.Column="2" Classes="pill" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                            Classes.overdue="{Binding Workout.StatusOverdue}" Classes.pending="{Binding Workout.StatusPending}"
+                                                            Classes.accepted="{Binding Workout.StatusAccepted}" Classes.done="{Binding Workout.StatusDone}"
+                                                            Classes.notdone="{Binding Workout.StatusNotDone}" Classes.declined="{Binding Workout.StatusDeclined}"
+                                                            Classes.cancelled="{Binding Workout.StatusCancelled}">
+                                                        <TextBlock Text="{Binding Workout.StatusText}" />
+                                                    </Border>
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="Side" Grid.Row="1" Margin="0,18,0,0" Spacing="18" IsVisible="{Binding ShowContent}">
+                        <!-- Unanswered workouts and forms still to submit -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasAttention}">
+                            <TextBlock Classes="section" Text="Χρειάζονται προσοχή" />
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <ItemsControl ItemsSource="{Binding AttentionRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RecentRow">
+                                                <Button Classes="recentrow"
+                                                        Command="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).OpenRowCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                                        <Panel Width="44" Height="40" Margin="0,0,10,0">
+                                                            <!-- Coach: the athlete, with a badge. Athlete: just what it is. -->
+                                                            <controls:Avatar Width="40" Height="40" HorizontalAlignment="Left" Photo="{Binding Photo}" Initial="{Binding Initial}"
+                                                                             IsVisible="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).IsCoach}" />
+                                                            <Border Classes="notifbadge" Classes.form="{Binding IsForm}" Classes.reminder="{Binding IsOverdue}"
+                                                                    IsVisible="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).IsCoach}">
+                                                                <PathIcon />
+                                                            </Border>
+                                                            <Border Width="40" Height="40" CornerRadius="12" HorizontalAlignment="Left" Background="{DynamicResource NoticeBrush}"
+                                                                    IsVisible="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).IsAthlete}">
+                                                                <Panel>
+                                                                    <PathIcon Data="{StaticResource FormIcon}" Width="20" Height="20" IsVisible="{Binding IsForm}"
+                                                                              Foreground="{DynamicResource PillOverdueTextBrush}" />
+                                                                    <PathIcon Data="{StaticResource DumbbellIcon}" Width="20" Height="20" IsVisible="{Binding IsOverdue}"
+                                                                              Foreground="{DynamicResource PillOverdueTextBrush}" />
+                                                                </Panel>
+                                                            </Border>
+                                                        </Panel>
+                                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Text}" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" />
+                                                        </StackPanel>
+                                                        <PathIcon Grid.Column="2" Data="{StaticResource ChevronRightIcon}" Width="18" Height="18" Margin="8,0,0,0"
+                                                                  Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Classes="showmore" Margin="14,0" Content="{Binding MoreAttentionText}" IsVisible="{Binding HasMoreAttention}"
+                                            Command="{Binding ShowAllAttentionCommand}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Νέα: each row the person's photo with a badge for what happened -->
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="Auto,*,Auto" MinHeight="36">
+                                <TextBlock Classes="section" Text="Νέα" />
+                                <TextBlock Grid.Column="1" Text="{Binding NotificationsSummary}" FontSize="13" Margin="8,1,0,0" VerticalAlignment="Center"
+                                           IsVisible="{Binding HasNotifications}" Foreground="{DynamicResource MutedTextBrush}" />
+                                <Button Grid.Column="2" Classes="showmore" Content="Ανάγνωση όλων" IsVisible="{Binding HasNotifications}"
+                                        Command="{Binding MarkAllReadCommand}" />
+                            </Grid>
+                            <Border Classes="card">
+                                <StackPanel>
+                                    <TextBlock Text="Όλα ενημερωμένα. Καμία νέα ειδοποίηση." IsVisible="{Binding !HasNotifications}"
+                                               Margin="16,18" HorizontalAlignment="Center" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MutedTextBrush}" />
+                                    <ItemsControl ItemsSource="{Binding NewsRows}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:NotificationItem">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <!-- Tap: open the workout, form or file it's about (and mark it read) -->
+                                                    <Button Grid.ColumnSpan="2" Classes="recentrow"
+                                                            Command="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).OpenItemCommand}"
+                                                            CommandParameter="{Binding}">
+                                                        <Grid ColumnDefinitions="Auto,*" Margin="0,0,40,0">
+                                                            <Panel Width="44" Height="44" Margin="0,0,10,0">
+                                                                <controls:Avatar Width="40" Height="40" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                                                 Photo="{Binding Photo}" Initial="{Binding Initial}" />
+                                                                <Border Classes="notifbadge"
+                                                                        Classes.done="{Binding IsDone}" Classes.notdone="{Binding IsNotDone}"
+                                                                        Classes.accepted="{Binding IsAccepted}" Classes.declined="{Binding IsDeclined}"
+                                                                        Classes.form="{Binding IsForm}" Classes.file="{Binding IsFile}" Classes.reminder="{Binding IsReminder}"
+                                                                        Classes.cancelled="{Binding IsCancelled}" Classes.restored="{Binding IsRestored}">
+                                                                    <PathIcon />
+                                                                </Border>
+                                                            </Panel>
+                                                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                                <TextBlock TextWrapping="Wrap" FontSize="14" LineHeight="19">
+                                                                    <Run Text="{Binding NameLead}" FontWeight="Bold" /><Run Text="{Binding Rest}" />
+                                                                </TextBlock>
+                                                                <TextBlock Text="{Binding WhenText}" FontSize="12" Foreground="{DynamicResource MutedTextBrush}" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                    <Button Grid.Column="1" Classes="iconbutton" Width="40" Height="40" Margin="0,0,8,0"
+                                                            VerticalAlignment="Center" ToolTip.Tip="Αναγνώστηκε" AutomationProperties.Name="Αναγνώστηκε"
+                                                            Command="{Binding $parent[ItemsControl].((vm:RecentViewModel)DataContext).ReadItemCommand}"
+                                                            CommandParameter="{Binding}">
+                                                        <PathIcon Data="{StaticResource TickIcon}" Width="18" Height="18" Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Classes="showmore" Margin="14,0" Content="{Binding MoreNewsText}" IsVisible="{Binding HasMoreNews}"
+                                            Command="{Binding ShowAllNewsCommand}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Athlete: their coach -->
+                        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasCoach}" HorizontalAlignment="Center">
+                            <controls:Avatar Width="32" Height="32" CanPreview="True" Photo="{Binding CoachPhoto}" Initial="{Binding CoachInitial}" />
+                            <TextBlock Text="{Binding CoachName, StringFormat='Προπονητής: {0}'}" FontSize="13" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MutedTextBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+        </controls:PullRefresh>
+        <ProgressBar Classes="topline" IsIndeterminate="True" IsVisible="{Binding IsLoading}" />
+        <views:ConfirmOverlay DataContext="{Binding Workouts.Confirm}" />
+    </Grid>
+</UserControl>

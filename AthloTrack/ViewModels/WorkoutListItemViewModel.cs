@@ -35,7 +35,7 @@ public sealed class WorkoutListItemViewModel
         IsNotCompleted = program.IsNotCompleted;
         NotCompletedText = program.NotCompletedAt is { } notDone ? $"✗ Δεν ολοκληρώθηκε {notDone.ToLocalTime():dd/MM/yyyy}" : string.Empty;
         ShowReadReceipt = isCoach && program.ShowRead;
-        FromArchive = program.FromArchive;
+        IsBeforeApp = program.IsBeforeApp;
         ReadText = program.ReadAtLocal is { } read ? $"Διαβάστηκε από τον αθλητή στις {read:dd/MM/yyyy HH:mm}" : string.Empty;
         CanComplete = !isCoach && program.CanAnswerOutcome;
         CanAccept = !isCoach && program.IsPending;
@@ -69,7 +69,8 @@ public sealed class WorkoutListItemViewModel
     /// <summary>The line under the program: when it was answered, and for the coach whether it was read.</summary>
     private static string Meta(WorkoutProgram p, bool isCoach)
     {
-        if (p.FromArchive) return "Αρχείο · πριν από την εφαρμογή";
+        if (p.IsBeforeApp) return "Αρχείο · πριν από την εφαρμογή";
+        if (p.FromArchive) return string.Empty; // written down afterwards: never sent, so neither answered nor read
         var parts = new System.Collections.Generic.List<string>();
         if ((p.CompletedAtLocal ?? p.NotCompletedAtLocal) is { } answered) parts.Add($"Απάντηση {answered:dd/MM}");
         if (p.CancelledAtLocal is { } cancelled) parts.Add($"Ακυρώθηκε {cancelled:dd/MM}");
@@ -156,7 +157,7 @@ public sealed class WorkoutListItemViewModel
     public bool ShowReadReceipt { get; }
 
     /// <summary>«Αρχείο»: a workout from before the app.</summary>
-    public bool FromArchive { get; }
+    public bool IsBeforeApp { get; }
     public string ReadText { get; }
 
     /// <summary>Athlete only: «Ολοκληρώθηκε» / «Δεν ολοκληρώθηκε» on an accepted, open workout.</summary>

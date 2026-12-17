@@ -79,6 +79,7 @@ public partial class AddWorkoutViewModel : ObservableValidator
     {
         _editingId = workout.Id;
         OnPropertyChanged(nameof(IsPast));
+        OnPropertyChanged(nameof(PastTitle));
         _draftKey = $"workout.draft.edit.{workout.Id}";
         _baseContent = workout.Content;
         _baseDate = workout.TargetDate;
@@ -163,6 +164,7 @@ public partial class AddWorkoutViewModel : ObservableValidator
     {
         SaveDraft();
         OnPropertyChanged(nameof(IsPast));
+        OnPropertyChanged(nameof(PastTitle));
     }
 
     // ---- «Παλιό ασκησιολόγιο»: a workout from before the app ----
@@ -172,6 +174,11 @@ public partial class AddWorkoutViewModel : ObservableValidator
     /// athlete (add_past_workout, 017). Editing never changes what a workout is.
     /// </summary>
     public bool IsPast => _editingId is null && DateOnly.FromDateTime(TargetDate.DateTime) < DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>The card's title: «πριν από την εφαρμογή» only for a day before the app existed.</summary>
+    public string PastTitle => DateOnly.FromDateTime(TargetDate.DateTime) < AthloTrack.Core.Models.WorkoutProgram.AppStart
+        ? "Παλιό ασκησιολόγιο (πριν από την εφαρμογή)"
+        : "Ασκησιολόγιο για μέρα που πέρασε";
 
     /// <summary>The old workout's result: «Ολοκληρώθηκε» (true, the default) or «Δεν ολοκληρώθηκε».</summary>
     [ObservableProperty]
