@@ -43,8 +43,14 @@ public sealed partial class CalendarEntryViewModel : ObservableObject
 
     public DateOnly Date { get; }
 
-    /// <summary>The workout itself: tapping the entry opens the profile at it.</summary>
+    /// <summary>The workout itself (null for a measurement).</summary>
     public Guid? WorkoutId { get; }
+
+    /// <summary>The whole workout with its formatting, for the window a tap opens.</summary>
+    public string FullText { get; init; } = string.Empty;
+
+    /// <summary>The athlete has already seen it («Διαβάστηκε»).</summary>
+    public bool IsRead { get; set; }
 
     /// <summary>The measurement itself (null for a workout): tapping opens the profile at it.</summary>
     public Guid? MeasurementId { get; private init; }

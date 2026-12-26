@@ -35,11 +35,39 @@ public sealed class CalendarAnswerTests
         Assert.Equal("Δεν ολοκληρώθηκε", byContent["δεν έγινε"].StatusText);
         Assert.False(byContent["ανοιχτό"].IsAnswered); // no mark until the athlete answers
 
-        // Tapping an entry opens the athlete's profile at that very workout.
+        // Tapping an entry shows the whole workout; its link opens the athlete's profile at it.
+        CalendarEntryViewModel? shown = null;
+        vm.ShowWorkoutRequested += e => shown = e;
         (Guid Athlete, Guid? Workout)? opened = null;
         vm.OpenWorkoutRequested += (a, w) => opened = (a, w);
         vm.OpenEntryCommand.Execute(byContent["δεν έγινε"]);
+        Assert.Same(byContent["δεν έγινε"], shown);
+        Assert.Null(opened);
+        vm.OpenInProfileCommand.Execute(shown);
         Assert.Equal((athlete.Id, workouts.Items[1].Id), opened);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_window_has_the_whole_text_and_only_the_athlete_marks_it_read(bool asAthlete)
+    {
+        var athlete = new Athlete { Id = Guid.NewGuid(), FullName = "Μαρία" };
+        var athletes = new FakeAthletes();
+        athletes.Items.Add(athlete);
+        var workouts = new FakeWorkouts();
+        var text = "## Ζέσταμα\n- 10 λεπτά\n" + string.Join("\n", Enumerable.Range(1, 30).Select(i => $"- **Άσκηση {i}**"));
+        workouts.Items.Add(new WorkoutProgram { Id = Guid.NewGuid(), AthleteId = athlete.Id, Content = text, TargetDate = DateOnly.FromDateTime(DateTime.Today) });
+        var session = asAthlete ? Sessions.Athlete(athlete.Id, Guid.NewGuid()) : Sessions.Coach(Guid.NewGuid());
+        var vm = new CalendarViewModel(workouts, athletes, new FakeAvatars(), session: session);
+        await vm.LoadAsync();
+
+        var entry = vm.Entries.Single();
+        Assert.Equal(text, entry.FullText);
+        vm.OpenEntryCommand.Execute(entry);
+        vm.OpenEntryCommand.Execute(entry); // opened again: not sent twice
+        await Task.Delay(50);
+        Assert.Equal(asAthlete ? 1 : 0, workouts.Read.Count);
     }
 
     [Theory]

@@ -170,7 +170,7 @@ public sealed class MeasurementTitleCalendarTests
         (Guid, Guid)? opened = null;
         Guid? openedWorkout = Guid.Empty;
         vm.OpenMeasurementRequested += (a, m) => opened = (a, m);
-        vm.OpenWorkoutRequested += (_, w) => openedWorkout = w;
+        vm.ShowWorkoutRequested += e => openedWorkout = e.WorkoutId;
         vm.OpenEntryCommand.Execute(row);
         Assert.Equal((_maria.Id, cooper.Id), opened);
         Assert.Equal(Guid.Empty, openedWorkout); // not taken for a workout

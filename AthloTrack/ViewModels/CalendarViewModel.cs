@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using AthloTrack.Core.Auth;
 using AthloTrack.Core.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -24,13 +25,16 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
     private readonly IAvatarService _avatars;
     private readonly IMeasurementRepository? _measurements;
     private readonly IMeasurementFieldRepository? _fields;
+    private readonly SessionState? _session;
     private readonly CultureInfo _greek = CultureInfo.GetCultureInfo("el-GR");
 
     private DateOnly _month = FirstOfMonth(DateOnly.FromDateTime(DateTime.Today));
 
     public CalendarViewModel(IWorkoutRepository workouts, IAthleteRepository athletes, IAvatarService avatars,
-        IMeasurementRepository? measurements = null, IMeasurementFieldRepository? fields = null)
+        IMeasurementRepository? measurements = null, IMeasurementFieldRepository? fields = null,
+        SessionState? session = null)
     {
+        _session = session;
         _workouts = workouts;
         _athletes = athletes;
         _avatars = avatars;
@@ -83,9 +87,12 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
 
     private CalendarDayViewModel? _selectedDay;
 
+    /// <summary>A workout was tapped: the shell shows all of it in a window.</summary>
+    public event Action<CalendarEntryViewModel>? ShowWorkoutRequested;
+
     /// <summary>
-    /// Raised when an agenda entry is tapped: the shell opens that athlete's profile at the workout
-    /// (its month and week open, scrolled to it and tinted for a moment).
+    /// «Άνοιγμα στο προφίλ» in that window: the shell opens the athlete's profile at the workout
+    /// (its month and week open, scrolled to it and tinted for a moment), to answer or edit it.
     /// </summary>
     public event Action<Guid, Guid?>? OpenWorkoutRequested;
 
@@ -126,7 +133,21 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
         if (entry.MeasurementId is { } measurementId)
             OpenMeasurementRequested?.Invoke(entry.AthleteId, measurementId);
         else
-            OpenWorkoutRequested?.Invoke(entry.AthleteId, entry.WorkoutId);
+        {
+            ShowWorkoutRequested?.Invoke(entry);
+            // The athlete has the whole workout on screen: the coach gets the read receipt.
+            if (_session?.Role == UserRole.Athlete && !entry.IsRead && entry.WorkoutId is { } id)
+            {
+                entry.IsRead = true;
+                _ = AthleteProfileViewModel.MarkWorkoutReadAsync(_workouts, id);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void OpenInProfile(CalendarEntryViewModel? entry)
+    {
+        if (entry is { IsWorkout: true }) OpenWorkoutRequested?.Invoke(entry.AthleteId, entry.WorkoutId);
     }
 
     public async Task LoadAsync()
@@ -151,7 +172,8 @@ public partial class CalendarViewModel : ViewModelBase, IRefreshable
                 Entries.Add(new CalendarEntryViewModel(
                     p.TargetDate, p.AthleteId, athlete?.FullName ?? "—", athlete?.ProfileImagePath,
                     AthloTrack.Core.Workouts.WorkoutMarkup.PlainPreview(p.Content), p.StartTime,
-                    completed: p.IsCompleted ? true : p.IsNotCompleted ? false : null, workoutId: p.Id));
+                    completed: p.IsCompleted ? true : p.IsNotCompleted ? false : null, workoutId: p.Id)
+                    { FullText = p.Content, IsRead = p.IsRead });
             }
 
             ShowMeasurements(await measurementsTask, byId);

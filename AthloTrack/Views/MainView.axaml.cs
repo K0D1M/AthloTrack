@@ -571,6 +571,7 @@ public partial class MainView : ContentPage
             Show(vm, _tabs[TabOf<CalendarViewModel>()].Title);
             _ = vm.LoadAsync();
         }
+        vm.ShowWorkoutRequested += entry => Controls.CalendarWorkoutWindow.Show(this, entry, () => vm.OpenInProfileCommand.Execute(entry));
         vm.OpenWorkoutRequested += (athleteId, workoutId) => ShowAthleteProfile(athleteId, Back, focusWorkoutId: workoutId);
         vm.OpenMeasurementRequested += (athleteId, measurementId) =>
             ShowAthleteProfile(athleteId, Back, focusMeasurementId: measurementId);
