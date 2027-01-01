@@ -14,6 +14,7 @@ public partial class SettingsViewModel : ViewModelBase
 
     private readonly AthloTrack.Core.Push.PushRegistrationService _push;
     private readonly IThemeService? _theme;
+    private readonly AthloTrack.Services.MotionSettings? _motion;
     private readonly AthloTrack.Services.WorkoutAnswerSettings? _answers;
     private readonly AthloTrack.Services.PinLock? _pin;
     private readonly AthloTrack.Services.PinPrompt? _pinPrompt;
@@ -22,8 +23,10 @@ public partial class SettingsViewModel : ViewModelBase
     public SettingsViewModel(IAuthService authService, SessionState session, CurrentUserViewModel user,
         AthloTrack.Core.Push.PushRegistrationService push, PushPromptViewModel pushPrompt, IThemeService? theme = null,
         AthloTrack.Services.WorkoutAnswerSettings? answers = null, AthloTrack.Services.PinLock? pin = null,
-        AthloTrack.Services.PinPrompt? pinPrompt = null)
+        AthloTrack.Services.PinPrompt? pinPrompt = null, AthloTrack.Services.MotionSettings? motion = null)
     {
+        ReduceMotion = motion?.Reduce ?? false;
+        _motion = motion;
         _pin = pin;
         _pinPrompt = pinPrompt;
         _syncingPin = true;
@@ -52,6 +55,12 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial string SelectedLanguage { get; set; } = "el";
+
+    /// <summary>«Λιγότερη κίνηση»: no moving pages, lists and windows on this device.</summary>
+    [ObservableProperty]
+    public partial bool ReduceMotion { get; set; }
+
+    partial void OnReduceMotionChanged(bool value) => _motion?.Set(value);
 
     /// <summary>Θέμα: Σύστημα / Ανοιχτό / Σκούρο, applied at once and remembered on this device.</summary>
     [ObservableProperty]

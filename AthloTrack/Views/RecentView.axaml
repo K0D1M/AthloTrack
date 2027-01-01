@@ -116,19 +116,19 @@
                         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10" IsVisible="{Binding ShowDay}">
                             <Button Classes="counter" Command="{Binding ShowTodayCommand}">
                                 <StackPanel>
-                                    <TextBlock Classes="number" Text="{Binding TodayCount}" />
+                                    <TextBlock Classes="number" views:Motion.CountTo="{Binding TodayCount}" />
                                     <TextBlock Classes="label" Text="σήμερα" />
                                 </StackPanel>
                             </Button>
                             <Button Grid.Column="1" Classes="counter" Classes.warn="{Binding HasOverdue}" Command="{Binding ShowOverdueCommand}">
                                 <StackPanel>
-                                    <TextBlock Classes="number" Text="{Binding OverdueCount}" />
+                                    <TextBlock Classes="number" views:Motion.CountTo="{Binding OverdueCount}" />
                                     <TextBlock Classes="label" Text="εκπρόθεσμες" />
                                 </StackPanel>
                             </Button>
                             <Button Grid.Column="2" Classes="counter" Command="{Binding ShowAllFormsCommand}">
                                 <StackPanel>
-                                    <TextBlock Classes="number" Text="{Binding PendingFormsCount}" />
+                                    <TextBlock Classes="number" views:Motion.CountTo="{Binding PendingFormsCount}" />
                                     <TextBlock Classes="label" Text="έντυπα" ToolTip.Tip="Έντυπα που δεν έχουν υποβληθεί" />
                                 </StackPanel>
                             </Button>

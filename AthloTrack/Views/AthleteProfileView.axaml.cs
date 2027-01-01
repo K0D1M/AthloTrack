@@ -23,7 +23,7 @@ public partial class AthleteProfileView : UserControl, IHandlesBack
             sheet.CloseFileSheetCommand.Execute(null);
             return true;
         }
-        if (!AddMenu.IsVisible) return false;
+        if (!_addMenuOpen) return false;
         ShowAddMenu(false);
         return true;
     }
@@ -57,7 +57,7 @@ public partial class AthleteProfileView : UserControl, IHandlesBack
                 if (vm.FocusedMeasurement is { } measured) ShowFocused(measured, "measureitem");
             }
         };
-        // Light/Dark switched in Ρυθμίσεις: redraw the chart image in the new colours.
+        // Light/Dark switched in Ρυθμίσεις: redraw the chart in the new colours.
         ActualThemeVariantChanged += (_, _) => BuildChart((DataContext as AthleteProfileViewModel)?.Chart);
     }
 
@@ -77,74 +77,31 @@ public partial class AthleteProfileView : UserControl, IHandlesBack
         }, TimeSpan.FromMilliseconds(350));
     }
 
-    private void BuildChart(ProgressChart? chart)
-    {
-        if (chart is null)
-        {
-            ChartHost.Child = null;
-            return;
-        }
-
-        var plot = new ScottPlot.Plot();
-        plot.Font.Set(ChartFonts.Family);
-
-        foreach (var line in chart.Lines)
-        {
-            // Measurements without this metric are left out of its line.
-            var xs = new List<double>();
-            var ys = new List<double>();
-            for (var i = 0; i < line.Values.Length; i++)
-            {
-                if (line.Values[i] is { } v) { xs.Add(i); ys.Add(v); }
-            }
-            if (xs.Count == 0) continue;
-
-            var color = ScottPlot.Color.FromHex(line.ColorHex);
-            var scatter = plot.Add.Scatter(xs.ToArray(), ys.ToArray());
-            scatter.Color = color;
-            scatter.LineWidth = (float)line.Width;
-            scatter.MarkerSize = 7;
-            scatter.LegendText = line.Name;
-            if (line.Fill)
-            {
-                scatter.FillY = true;
-                scatter.FillYColor = color.WithAlpha(0.15);
-            }
-        }
-
-        // Dates as x labels, light grid, no frame on top/right, legend underneath.
-        plot.Axes.Bottom.SetTicks(Enumerable.Range(0, chart.Labels.Length).Select(i => (double)i).ToArray(), chart.Labels);
-        plot.Axes.Bottom.TickLabelStyle.FontSize = 11;
-        plot.Axes.Left.TickLabelStyle.FontSize = 11;
-        plot.Axes.Top.FrameLineStyle.Width = 0;
-        plot.Axes.Right.FrameLineStyle.Width = 0;
-        var dark = ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark;
-        plot.Grid.MajorLineColor = ScottPlot.Color.FromHex(dark ? "#2E343C" : "#E8EEF6");
-        plot.FigureBackground.Color = ScottPlot.Colors.Transparent;
-        plot.DataBackground.Color = ScottPlot.Colors.Transparent;
-        plot.Axes.Color(ScottPlot.Color.FromHex(dark ? "#C9CED6" : "#333333"));
-        plot.ShowLegend(ScottPlot.Edge.Bottom);
-        plot.Legend.FontSize = 12;
-        if (dark)
-        {
-            plot.Legend.BackgroundColor = ScottPlot.Color.FromHex("#1E2228");
-            plot.Legend.FontColor = ScottPlot.Color.FromHex("#E6E8EB");
-            plot.Legend.OutlineColor = ScottPlot.Color.FromHex("#2E343C");
-        }
-        plot.Axes.Margins(horizontal: 0.05, vertical: 0.15);
-
-        // A static image: nothing to pan or zoom, so dragging scrolls the page as usual.
-        ChartHost.Child = new Views.Controls.PlotView { Plot = plot };
-    }
+    private void BuildChart(ProgressChart? chart) =>
+        ChartHost.Child = chart is null
+            ? null
+            : Controls.ProgressChartView.Create(chart, ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark,
+                animate: !MotionSettings.IsReduced);
 
     // ---- "+" in-page menu ----
+    private bool _addMenuOpen;
+
     private void ShowAddMenu(bool show)
     {
-        AddMenu.IsVisible = show;
+        _addMenuOpen = show;
         AddMenuDismiss.IsVisible = show;
+        if (show)
+        {
+            AddMenu.IsVisible = true;
+            Motion.PopIn(AddMenu, new Avalonia.RelativePoint(1, 1, Avalonia.RelativeUnit.Relative)); // from the «+»
+        }
+        else if (AddMenu.IsVisible)
+        {
+            Motion.FadeOut(AddMenu, () => AddMenu.IsVisible = false);
+        }
     }
 
-    private void OnToggleAddMenu(object? sender, RoutedEventArgs e) => ShowAddMenu(!AddMenu.IsVisible);
+    private void OnToggleAddMenu(object? sender, RoutedEventArgs e) => ShowAddMenu(!_addMenuOpen);
 
     private void OnAddMenuDismiss(object? sender, Avalonia.Input.PointerPressedEventArgs e) => ShowAddMenu(false);
 

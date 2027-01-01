@@ -33,7 +33,9 @@
     <TrimmerRootAssembly Include="Supabase.Functions" />
     <TrimmerRootAssembly Include="Newtonsoft.Json" />
     <!-- Progress chart: kept whole rather than risk trimmed-away renderers in the Release build. -->
-    <TrimmerRootAssembly Include="ScottPlot" />
+    <TrimmerRootAssembly Include="LiveChartsCore" />
+    <TrimmerRootAssembly Include="LiveChartsCore.SkiaSharpView" />
+    <TrimmerRootAssembly Include="LiveChartsCore.SkiaSharpView.Avalonia" />
   </ItemGroup>
 
   <!-- Supabase config comes from the embedded AthloTrack/Assets/supabase.config.json

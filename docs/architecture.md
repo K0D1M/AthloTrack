@@ -41,7 +41,8 @@ Three Postgrest-csharp pitfalls:
 - `Views/` holds the views, resolved by `ViewLocator` by name. `Views/Controls/` has:
   - `Avatar`, and `GreekDatePicker` (a date picker with Greek ημέρα/μήνας/έτος placeholders)
   - `SeenTracker`, an attached property that runs a command once its control has been on screen for a second (workout read receipts)
-  - `PlotView`, which shows a ScottPlot chart as an image
+  - `ProgressChartView`, which turns the profile's progress data into a LiveCharts chart
+  - `Reveal`, which opens and closes a month or week by growing its height, and `DrawnCheck`, the ✓ after «Ολοκληρώθηκε»
   - `WorkoutText`, which shows a workout's text formatted, and `CoachPresence`, the coach's Παρών/Απών dot
 - `Services/NotificationNavigation.cs` carries a tapped push's request (open Προπονήσεις, mark the notification read) to `MainView`, and `Services/ChartFonts.cs` gives the chart the bundled Inter font.
 - `Services/PhotoPicker.cs` and `Services/PhotoProcessor.cs` handle photo selection and resize the photo before upload.
@@ -51,7 +52,16 @@ Three Postgrest-csharp pitfalls:
 
 The workout editor (`AddWorkoutView`) handles the toolbar in its code-behind, because it needs the TextBox selection; the logic itself is in `WorkoutMarkup`. List continuation reacts to the text change rather than the Enter key, so phone keyboards behave the same. `AddWorkoutViewModel` keeps an unsaved draft in `IAppPreferences` (key `workout.draft.new.{athleteId}` or `workout.draft.edit.{workoutId}`), written on every change and cleared by Αποθήκευση, Άκυρο or Απόρριψη. An edit draft records a fingerprint of the workout it started from, and is dropped if the workout has changed since.
 
-The progress chart works in two steps. `AthleteProfileViewModel` produces plain data (`ProgressChart`: date labels plus one `ChartLine` per metric), and `AthleteProfileView.BuildChart` draws it with **ScottPlot** (core package only) into `PlotView`. ScottPlot's own Avalonia control froze the browser's single UI thread, so the app renders the chart to an image at the control's pixel size instead.
+The progress chart works in two steps. `AthleteProfileViewModel` produces plain data (`ProgressChart`: date labels plus one `ChartLine` per metric), and `AthleteProfileView.BuildChart` draws it with **LiveCharts 2** (`ProgressChartView`). Zoom and pan are off, so dragging over the chart scrolls the page; a tap shows a point's values.
+
+**Motion.** Entrances (list rows one after another, the tab icon's bounce) are styles in `Styles/Entrances.axaml`; page changes, windows, menus and counters are started from `Views/Motion.cs`. `Services/MotionSettings.cs` holds «Λιγότερη κίνηση»: it removes `Entrances.axaml` from the app's styles and reduces the rest to a fade. Until the user chooses, it follows the device (`prefers-reduced-motion`, or Android's animator scale 0). Animate opacity and transforms where possible: the website has one UI thread.
+
+**Password managers.** Avalonia draws its own text boxes, so browsers and Android don't see a login. `LoginView` and `SetPasswordView` describe their boxes through `Services/LoginAutofill.cs`, and a head can implement `ILoginAutofill`:
+- Browser: `LoginFormAutofill.cs` and `wwwroot/login.js` put a real HTML `<form>` exactly over the app's boxes, and the user types in it. Bitwarden ignores invisible or covered fields, so the form can't hide behind the canvas. If the script doesn't load, the app's own boxes work. JavaScript callbacks arrive outside Avalonia's dispatcher, so they are posted to it.
+- Android: `AutofillHost.cs` wraps the app's view and reports the boxes to the autofill framework as virtual views.
+- Desktop: Windows has no autofill for apps.
+
+Passwords are never stored or logged there.
 
 ### Platform heads
 | Head | Credential store | Notes |
@@ -177,6 +187,6 @@ The database enforces these rules no matter what the UI shows. See [database.md]
 ## Package versions
 Versions are set centrally in `Directory.Packages.props`.
 - Keep all Avalonia packages on the same version.
-- `SkiaSharp.HarfBuzz` is pinned to Avalonia's SkiaSharp version. ScottPlot only asks for 3.119.0, which lacks a text-shaping method it calls, so the chart failed with "Method not found".
+- `SkiaSharp.HarfBuzz` is pinned to Avalonia's SkiaSharp version: an older one lacks a text-shaping method, and the chart fails with "Method not found".
 - `Xamarin.AndroidX.Lifecycle.Process` is pinned to match the Lifecycle version Avalonia brings.
-- LiveCharts was replaced by ScottPlot: LiveCharts only had a `2.1.0-dev` preview for Avalonia 12.
+- `LiveChartsCore.SkiaSharpView.Avalonia` supports Avalonia 12 from 2.2.0.

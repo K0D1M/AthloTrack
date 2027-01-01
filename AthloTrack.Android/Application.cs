@@ -25,6 +25,9 @@ namespace AthloTrack.Android
                 services.AddSingleton<AthloTrack.Core.Offline.IOfflineStore, AndroidOfflineStore>();
                 services.AddSingleton<AthloTrack.Core.Push.IPushTokenProvider, FirebaseTokenProvider>();
             };
+            // «Κατάργηση κινούμενων εικόνων» in the phone's settings sets this scale to 0.
+            AthloTrack.Services.MotionSettings.DevicePrefersReduced = () =>
+                global::Android.Provider.Settings.Global.GetFloat(ContentResolver, global::Android.Provider.Settings.Global.AnimatorDurationScale, 1f) == 0f;
             PushNotifications.EnsureChannel(this);
             // «Νέα έκδοση»: this APK reads the "android" entry of athlotrack.gr/version/latest.json.
             AthloTrack.Services.UpdateChecker.Channel = "android";

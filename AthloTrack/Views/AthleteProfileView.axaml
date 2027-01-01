@@ -351,7 +351,7 @@
                 <!-- Progress graph -->
                 <TextBlock Text="Πρόοδος" FontSize="18" FontWeight="SemiBold"
                            IsVisible="{Binding HasChartData}" />
-                <!-- The chart (ScottPlot) is drawn in code from the view model's data (see AthleteProfileView.axaml.cs). -->
+                <!-- The chart (LiveCharts) is built in code from the view model's data (see AthleteProfileView.axaml.cs). -->
                 <Border x:Name="ChartHost" Height="240" IsVisible="{Binding HasChartData}" />
 
                 <!-- «Έντυπα» sent to this athlete -->
@@ -490,16 +490,15 @@
                                 <Button Classes="month" Command="{Binding ToggleCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Panel Width="18" Height="18" VerticalAlignment="Center">
-                                            <PathIcon Data="{StaticResource ChevronDownIcon}" Width="18" Height="18"
-                                                      Foreground="{DynamicResource HeadingBrush}" IsVisible="{Binding IsExpanded}" />
-                                            <PathIcon Data="{StaticResource ChevronRightIcon}" Width="18" Height="18"
-                                                      Foreground="{DynamicResource HeadingBrush}" IsVisible="{Binding !IsExpanded}" />
+                                            <PathIcon Classes="chevron" Classes.open="{Binding IsExpanded}" Data="{StaticResource ChevronRightIcon}"
+                                                      Width="18" Height="18" Foreground="{DynamicResource HeadingBrush}" />
                                         </Panel>
                                         <TextBlock Text="{Binding Header}" FontWeight="SemiBold" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource HeadingBrush}" />
                                     </StackPanel>
                                 </Button>
-                            <ItemsControl ItemsSource="{Binding Items}" Classes="fadeitems" IsVisible="{Binding IsExpanded}">
+                            <controls:Reveal IsOpen="{Binding IsExpanded}">
+                            <ItemsControl ItemsSource="{Binding Items}" Classes="fadeitems">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="models:Measurement">
                                         <Border Classes="measureitem" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="0,6">
@@ -550,6 +549,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </controls:Reveal>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -589,17 +589,16 @@
                                 <Button Classes="month" Command="{Binding ToggleCommand}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Panel Width="18" Height="18" VerticalAlignment="Center">
-                                            <PathIcon Data="{StaticResource ChevronDownIcon}" Width="18" Height="18"
-                                                      Foreground="{DynamicResource HeadingBrush}" IsVisible="{Binding IsExpanded}" />
-                                            <PathIcon Data="{StaticResource ChevronRightIcon}" Width="18" Height="18"
-                                                      Foreground="{DynamicResource HeadingBrush}" IsVisible="{Binding !IsExpanded}" />
+                                            <PathIcon Classes="chevron" Classes.open="{Binding IsExpanded}" Data="{StaticResource ChevronRightIcon}"
+                                                      Width="18" Height="18" Foreground="{DynamicResource HeadingBrush}" />
                                         </Panel>
                                         <TextBlock Text="{Binding Header}" FontWeight="SemiBold" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource HeadingBrush}" />
                                     </StackPanel>
                                 </Button>
                             <!-- Weeks of the month (days 1–7, 8–14, …), newest first -->
-                            <ItemsControl ItemsSource="{Binding Weeks}" Classes="fadeitems" IsVisible="{Binding IsExpanded}">
+                            <controls:Reveal IsOpen="{Binding IsExpanded}">
+                            <ItemsControl ItemsSource="{Binding Weeks}" Classes="fadeitems">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:WorkoutWeek">
                                         <StackPanel>
@@ -607,20 +606,21 @@
                                             <Button Classes="week" Command="{Binding ToggleCommand}">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <Panel Width="16" Height="16" VerticalAlignment="Center">
-                                                        <PathIcon Data="{StaticResource ChevronDownIcon}" Width="16" Height="16"
-                                                                  IsVisible="{Binding IsExpanded}" />
-                                                        <PathIcon Data="{StaticResource ChevronRightIcon}" Width="16" Height="16"
-                                                                  IsVisible="{Binding !IsExpanded}" />
+                                                        <PathIcon Classes="chevron" Classes.open="{Binding IsExpanded}" Data="{StaticResource ChevronRightIcon}"
+                                                                  Width="16" Height="16" />
                                                     </Panel>
                                                     <TextBlock Text="{Binding Header}" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource WorkoutItem}"
-                                                          Classes="fadeitems" IsVisible="{Binding IsExpanded}" Margin="12,0,0,0" />
+                                            <controls:Reveal IsOpen="{Binding IsExpanded}">
+                                                <ItemsControl ItemsSource="{Binding Items}" ItemTemplate="{StaticResource WorkoutItem}"
+                                                              Classes="fadeitems" Margin="12,0,0,0" />
+                                            </controls:Reveal>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            </controls:Reveal>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

@@ -1,0 +1,142 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- How things arrive. Taken out as a whole by «Λιγότερη κίνηση» (App.ApplyMotion).
+         Name the control type and its parent in these selectors: one that only names a class is attached
+         to every control in the app, and its animation replaces their RenderTransform. -->
+
+    <Styles.Resources>
+        <!-- How App.ApplyMotion finds these styles -->
+        <x:Boolean x:Key="Entrances">True</x:Boolean>
+    </Styles.Resources>
+
+    <!-- List rows/cards arrive one after another: the first eight wait a little longer each; the rest
+         (and rows added while scrolling) come at once. -->
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(1), ItemsControl.fadeitems > ContentPresenter:nth-child(n+9)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.22" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="6" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(2)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.030" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(3)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.060" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(4)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.090" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(5)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.120" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(6)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.150" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(7)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.180" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+    <Style Selector="ItemsControl.fadeitems > ContentPresenter:nth-child(8)">
+        <Style.Animations>
+            <Animation Duration="0:0:0.24" Delay="0:0:0.210" Easing="CubicEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="Opacity" Value="0" />
+                    <Setter Property="TranslateTransform.Y" Value="14" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="TranslateTransform.Y" Value="0" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+
+    <!-- The chosen section's icon gives a small bounce -->
+    <Style Selector="ListBox#TabBar > ListBoxItem:selected PathIcon">
+        <Style.Animations>
+            <Animation Duration="0:0:0.32" Easing="BackEaseOut" FillMode="Backward">
+                <KeyFrame Cue="0%">
+                    <Setter Property="ScaleTransform.ScaleX" Value="0.7" />
+                    <Setter Property="ScaleTransform.ScaleY" Value="0.7" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="ScaleTransform.ScaleX" Value="1" />
+                    <Setter Property="ScaleTransform.ScaleY" Value="1" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+</Styles>

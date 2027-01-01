@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <!-- Shown in Σχετικά. Keep it equal to ApplicationDisplayVersion in AthloTrack.Android.csproj. -->
-    <Version>1.32-alpha</Version>
+    <Version>1.32-beta</Version>
   </PropertyGroup>
   
   <ItemGroup>
@@ -22,7 +22,7 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="ScottPlot" />
+    <PackageReference Include="LiveChartsCore.SkiaSharpView.Avalonia" />
     <PackageReference Include="SkiaSharp.HarfBuzz" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>

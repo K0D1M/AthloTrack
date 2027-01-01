@@ -240,6 +240,7 @@ public partial class MainView : ContentPage
 
         // Windows over the app open here, under the PIN lock; then «Τι νέο υπάρχει» after an update.
         Controls.OverlayDialog.Host = DialogLayer;
+        AthloTrack.Services.WorkoutDone.Completed += DrawCheck;
         Avalonia.Threading.Dispatcher.UIThread.Post(ShowWhatsNew, Avalonia.Threading.DispatcherPriority.Background);
     }
 
@@ -297,6 +298,7 @@ public partial class MainView : ContentPage
     {
         AthloTrack.Services.NotificationNavigation.Requested -= ApplyPendingSection;
         AthloTrack.Services.PhotoPreview.Requested -= ShowPhoto;
+        AthloTrack.Services.WorkoutDone.Completed -= DrawCheck;
         if (_topLevel is not null) _topLevel.BackRequested -= OnBackRequested;
         if (_inputPane is not null) _inputPane.StateChanged -= OnInputPaneChanged;
         _inputPane = null;
@@ -311,6 +313,8 @@ public partial class MainView : ContentPage
         if (Controls.OverlayDialog.Host == DialogLayer) Controls.OverlayDialog.Host = null;
         base.OnDetachedFromVisualTree(e);
     }
+
+    private void DrawCheck() => Controls.DrawnCheck.Play(DialogLayer);
 
     private void OnBackRequested(object? sender, RoutedEventArgs e)
     {
@@ -355,7 +359,8 @@ public partial class MainView : ContentPage
         PhotoFrame.MaxWidth = Math.Max(120, Bounds.Width * 0.9);
         PhotoFrame.MaxHeight = Math.Max(120, Bounds.Height * 0.7);
         PhotoOverlay.IsVisible = true;
-        Motion.FadeInPage(PhotoOverlay);
+        Motion.FadeIn(PhotoOverlay);
+        Motion.PopIn(PhotoFrame);
     }
 
     private void HidePhoto()
@@ -395,7 +400,21 @@ public partial class MainView : ContentPage
         ContentPage.GetVisualDescendants().OfType<IHandlesBack>().FirstOrDefault()?.TryHandleBack() == true;
 
     /// <summary>Leaves the current sub-page. Editors are left as they are (a workout draft stays saved).</summary>
-    private void GoBack() => _back?.Invoke();
+    private void GoBack()
+    {
+        _goingBack = true;
+        try
+        {
+            _back?.Invoke();
+        }
+        finally
+        {
+            _goingBack = false;
+        }
+    }
+
+    private bool _goingBack;
+    private int _shownTab = -1;
 
     private void OnAvatarClick(object? sender, RoutedEventArgs e)
     {
@@ -531,12 +550,20 @@ public partial class MainView : ContentPage
     /// <summary>Shows a page, names it in the top bar, and remembers where back goes (null: a section root).</summary>
     private void Show(object page, string title, Action? back = null)
     {
+        // Deeper comes from the right, back from the left; sections by their place in the bottom bar.
+        var tab = TabBar.SelectedIndex;
+        var direction = _shownTab < 0 ? PageDirection.None
+            : _goingBack || tab < _shownTab ? PageDirection.FromLeft
+            : back is not null || tab > _shownTab ? PageDirection.FromRight
+            : _back is not null ? PageDirection.FromLeft
+            : PageDirection.None;
+        _shownTab = tab;
         _back = back;
         BackButton.IsVisible = back is not null;
         RefreshButton.IsVisible = page is IRefreshable && !OperatingSystem.IsAndroid();
         ContentPage.Content = page;
         TitleText.Text = title;
-        Motion.FadeInPage(ContentPage);
+        Motion.ShowPage(ContentPage, direction);
     }
 
     private void UpdatePage(int index)

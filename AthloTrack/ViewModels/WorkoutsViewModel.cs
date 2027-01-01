@@ -472,7 +472,11 @@ public partial class WorkoutsViewModel : ViewModelBase, IRefreshable
     /// <summary>The athlete marks an open workout done; the DB then notifies the coach.</summary>
     [RelayCommand]
     private Task CompleteWorkoutAsync(WorkoutListItemViewModel? item) =>
-        AnswerAsync(item, i => i.CanComplete, "Ολοκληρώθηκε", id => _workouts.MarkCompletedAsync(id));
+        AnswerAsync(item, i => i.CanComplete, "Ολοκληρώθηκε", async id =>
+        {
+            await _workouts.MarkCompletedAsync(id);
+            AthloTrack.Services.WorkoutDone.Raise();
+        });
 
     /// <summary>The athlete answers «Δεν ολοκληρώθηκε»; the DB then notifies the coach.</summary>
     [RelayCommand]

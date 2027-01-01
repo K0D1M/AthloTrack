@@ -389,7 +389,11 @@ public partial class AthleteProfileViewModel : ViewModelBase, IRefreshable
 
     [RelayCommand]
     private Task CompleteWorkoutAsync(WorkoutProgram? workout) =>
-        AnswerAsync(workout, w => w.CanAnswerOutcome, "Ολοκληρώθηκε", id => _workouts.MarkCompletedAsync(id));
+        AnswerAsync(workout, w => w.CanAnswerOutcome, "Ολοκληρώθηκε", async id =>
+        {
+            await _workouts.MarkCompletedAsync(id);
+            AthloTrack.Services.WorkoutDone.Raise();
+        });
 
     [RelayCommand]
     private Task NotCompleteWorkoutAsync(WorkoutProgram? workout) =>

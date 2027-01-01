@@ -173,7 +173,7 @@
                             </Panel>
                             <TextBlock Text="{Binding WelcomeBack}" FontSize="20" FontWeight="ExtraBold" TextAlignment="Center"
                                        Foreground="{DynamicResource HeadingBrush}" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding Email}" FontSize="14" TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                            <TextBlock x:Name="RememberedEmail" Text="{Binding Email}" FontSize="14" TextAlignment="Center" TextTrimming="CharacterEllipsis"
                                        Foreground="{DynamicResource MutedTextBrush}" Margin="0,-4,0,0" />
                         </StackPanel>
 
@@ -250,14 +250,14 @@
                         <StackPanel Spacing="14" IsVisible="{Binding IsResetCode}">
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="label" Text="Νέος κωδικός" />
-                                <TextBox Classes="field revealPasswordButton" PasswordChar="●"
+                                <TextBox x:Name="NewPasswordBox" Classes="field revealPasswordButton" PasswordChar="●"
                                          Text="{Binding NewPassword, Mode=TwoWay}"
                                          TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
                                          AutomationProperties.Name="Νέος κωδικός" />
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <TextBlock Classes="label" Text="Ξανά ο νέος κωδικός" />
-                                <TextBox Classes="field revealPasswordButton" PasswordChar="●"
+                                <TextBox x:Name="NewPasswordAgainBox" Classes="field revealPasswordButton" PasswordChar="●"
                                          Text="{Binding NewPasswordAgain, Mode=TwoWay}"
                                          TextInputOptions.ContentType="Password" TextInputOptions.IsSensitive="True"
                                          AutomationProperties.Name="Ξανά ο νέος κωδικός">

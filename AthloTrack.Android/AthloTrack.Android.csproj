@@ -8,7 +8,7 @@
     <!-- Raise ApplicationVersion for every APK you hand out, or phones refuse it as an update. -->
     <ApplicationVersion>33</ApplicationVersion>
     <!-- Keep ApplicationDisplayVersion equal to <Version> in AthloTrack.csproj (shown in Σχετικά). -->
-    <ApplicationDisplayVersion>1.32-alpha</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>1.32-beta</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
   </PropertyGroup>

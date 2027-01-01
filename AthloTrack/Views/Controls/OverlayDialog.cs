@@ -52,7 +52,7 @@ public static class OverlayDialog
         };
         heading.Bind(TextBlock.ForegroundProperty, heading.GetResourceObservable("HeadingBrush"));
 
-        var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        var scroll = new ScrollViewer { Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 12, 0) };
         Grid.SetRow(scroll, 1);
 
         var close = new Button { Content = closeText, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
@@ -90,8 +90,9 @@ public static class OverlayDialog
             if (closed) return;
             closed = true;
             host.PropertyChanged -= OnHostChanged;
-            host.Children.Remove(root);
             if (s_closeOpen == Close) s_closeOpen = null;
+            root.IsHitTestVisible = false; // gone for the user already
+            Motion.FadeOut(root, () => host.Children.Remove(root));
         }
 
         close.Click += (_, _) => Close();
@@ -111,7 +112,8 @@ public static class OverlayDialog
         host.Children.Add(root);
         s_closeOpen = Close;
         root.Focus();
-        Motion.FadeInPage(root);
+        Motion.FadeIn(root);
+        Motion.PopIn(card);
         return Close;
     }
 }

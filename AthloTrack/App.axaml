@@ -21,6 +21,7 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AthloTrack/Styles/Motion.axaml" />
+        <StyleInclude Source="avares://AthloTrack/Styles/Entrances.axaml" />
         <StyleInclude Source="avares://AthloTrack/Styles/Admin.axaml" />
         <StyleInclude Source="avares://AthloTrack/Styles/Workouts.axaml" />
 

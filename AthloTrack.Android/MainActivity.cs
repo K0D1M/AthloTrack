@@ -35,6 +35,23 @@ public class MainActivity : AvaloniaMainActivity
         HandleNotificationIntent(Intent); // cold start from a notification
     }
 
+    /// <summary>The app's view goes inside one that tells password managers about the login (AutofillHost).</summary>
+    public override void SetContentView(global::Android.Views.View? view)
+    {
+        if (view is not null && OperatingSystem.IsAndroidVersionAtLeast(28))
+        {
+            try
+            {
+                view = new Services.AutofillHost(this, view);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[AthloTrack] Autofill unavailable: {ex.Message}"); // the login works without it
+            }
+        }
+        base.SetContentView(view);
+    }
+
     /// <summary>
     /// Android 12+: the launch screen (navy + logo) normally fades out as soon as the app's window
     /// draws, but the app's surface is still black then. Instead it stays on top until the app's

@@ -71,7 +71,7 @@ public partial class AboutViewModel : ViewModelBase
         new(".NET", "πλατφόρμα εφαρμογής", "MIT"),
         new("Avalonia UI", "περιβάλλον εφαρμογής", "MIT"),
         new("CommunityToolkit.Mvvm", "δομή εφαρμογής", "MIT"),
-        new("ScottPlot", "γραφήματα προόδου", "MIT"),
+        new("LiveCharts 2", "γραφήματα προόδου", "MIT"),
         new("SkiaSharp", "σχεδίαση", "MIT"),
         new("Supabase", "λογαριασμοί και αποθήκευση δεδομένων", "MIT"),
         new("Firebase Cloud Messaging", "ειδοποιήσεις στο Android", "Apache 2.0"),

@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using AthloTrack.Services;
 using AthloTrack.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
@@ -17,6 +18,7 @@ public partial class LoginView : UserControl
 
     private LoginViewModel? _vm;
     private bool? _wide;
+    private readonly LoginFields _fields;
 
     /// <summary>The logo, where the opening screen's logo lands (SplashView).</summary>
     public Control LogoElement => Logo;
@@ -29,6 +31,37 @@ public partial class LoginView : UserControl
         _ = new KeyboardInset(this, inset => Motto.IsVisible = inset <= 0);
         FormArea.SizeChanged += (_, _) => Arrange();
         SizeChanged += (_, _) => Arrange();
+        // The login only ever gives way to the app after a sign-in.
+        _fields = new LoginFields(this, CurrentFields, Fill, () => _vm?.SubmitCommand.Execute(null), signedIn: () => true);
+    }
+
+    /// <summary>The boxes password managers should see on this step (Services/LoginAutofill.cs).</summary>
+    private LoginField[] CurrentFields() => _vm?.Step switch
+    {
+        LoginStep.SignIn =>
+        [
+            new("email", LoginFieldKind.Username, EmailBox, RememberedEmail),
+            new("password", LoginFieldKind.CurrentPassword, PasswordBox),
+        ],
+        LoginStep.SignUp =>
+        [
+            new("email", LoginFieldKind.Username, EmailBox),
+            new("new-password", LoginFieldKind.NewPassword, PasswordBox),
+        ],
+        LoginStep.Forgot => [new("email", LoginFieldKind.Username, EmailBox)],
+        LoginStep.ResetCode =>
+        [
+            new("email", LoginFieldKind.Username, EmailBox),
+            new("reset-password", LoginFieldKind.NewPassword, NewPasswordBox),
+            new("reset-password-again", LoginFieldKind.NewPassword, NewPasswordAgainBox),
+        ],
+        _ => [],
+    };
+
+    private void Fill(LoginField field, string value)
+    {
+        if (ReferenceEquals(field.Box, EmailBox)) _vm?.UseFilledEmail(value);
+        else field.Box.SetCurrentValue(TextBox.TextProperty, value);
     }
 
     /// <summary>Phone: band, card, links, motto at the bottom. Wide: brand half on the left.</summary>
@@ -143,7 +176,13 @@ public partial class LoginView : UserControl
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (_vm is null) return;
-        if (e.PropertyName is nameof(LoginViewModel.Step) or nameof(LoginViewModel.IsReturning)) SlideIn();
+        if (e.PropertyName is nameof(LoginViewModel.Step) or nameof(LoginViewModel.IsReturning))
+        {
+            SlideIn();
+            _fields.NotifyChanged();
+        }
+        // IsReady: not the silent sign-in with the saved session.
+        if (e.PropertyName == nameof(LoginViewModel.IsBusy) && _vm is { IsBusy: true, IsReady: true }) _fields.NotifySubmitted();
         if (e.PropertyName == nameof(LoginViewModel.ErrorMessage) && !string.IsNullOrEmpty(_vm.ErrorMessage)) Shake();
         var opened = e.PropertyName == nameof(LoginViewModel.Step) || e.PropertyName == nameof(LoginViewModel.IsReady);
         if (opened && _vm.IsReady) Dispatcher.UIThread.Post(FocusFirst, DispatcherPriority.Background);
@@ -156,6 +195,7 @@ public partial class LoginView : UserControl
         // The remembered user only types the password.
         TextBox box = _vm.IsCodeStep ? CodeBox : _vm.IsReturningSignIn ? PasswordBox : EmailBox;
         if (!box.IsEffectivelyVisible || TopLevel.GetTopLevel(box) is null) return;
+        if (_fields.TryFocus(box)) return;
         box.Focus(NavigationMethod.Tab);
         box.CaretIndex = box.Text?.Length ?? 0;
     }

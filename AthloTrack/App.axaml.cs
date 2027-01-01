@@ -9,6 +9,7 @@ using AthloTrack.Views;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using System;
+using System.Linq;
 
 namespace AthloTrack;
 
@@ -36,6 +37,9 @@ public partial class App : Application
         BuildServices();
         // Light/Dark as chosen in Ρυθμίσεις (default: follow the device), before the first view.
         ((Services.ThemeService)Services.GetRequiredService<IThemeService>()).ApplySaved();
+        // «Λιγότερη κίνηση»: the entrance animations come out of the styles altogether.
+        AthloTrack.Services.MotionSettings.Changed += ApplyMotion;
+        Services.GetRequiredService<AthloTrack.Services.MotionSettings>().Apply();
         ConfigureCharts();
 
         // One permanent root on every head; screens change by swapping its content. Android
@@ -108,6 +112,17 @@ public partial class App : Application
         System.Globalization.CultureInfo.CurrentUICulture = greek;
     }
 
+    private Avalonia.Styling.IStyle? _entrances;
+
+    private void ApplyMotion()
+    {
+        // The compiled App.axaml holds the included file's styles themselves, so they carry a mark.
+        _entrances ??= Styles.OfType<Avalonia.Styling.Styles>().FirstOrDefault(s => s.Resources.ContainsKey("Entrances"));
+        if (_entrances is null) return;
+        if (AthloTrack.Services.MotionSettings.IsReduced) Styles.Remove(_entrances);
+        else if (!Styles.Contains(_entrances)) Styles.Add(_entrances);
+    }
+
     /// <summary>
     /// Gives the progress chart the bundled Inter typeface. The browser head has no system fonts,
     /// so chart legends and axis labels otherwise had nothing to render with.
@@ -147,6 +162,7 @@ public partial class App : Application
 
         services.AddSingleton<IThemeService, Services.ThemeService>();
         services.AddSingleton<Services.WorkoutAnswerSettings>();
+        services.AddSingleton<Services.MotionSettings>();
         services.AddSingleton<Services.PinLock>();
         services.AddSingleton<Services.PinPrompt>();
         services.AddTransient<LoginViewModel>();

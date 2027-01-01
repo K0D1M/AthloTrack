@@ -896,7 +896,7 @@
                                 Background="{DynamicResource NoticeBrush}" BorderBrush="{DynamicResource NoticeBorderBrush}"
                                 BorderThickness="1" CornerRadius="10" Padding="12,8">
                             <TextBlock TextWrapping="Wrap" TextAlignment="Center" FontSize="13"
-                                       Text="Δοκιμαστική έκδοση (alpha): μπορεί να υπάρχουν σφάλματα και αλλαγές." />
+                                       Text="{Binding Source={x:Static vm:AppInfo.Stage}, StringFormat='Δοκιμαστική έκδοση ({0}): μπορεί να υπάρχουν σφάλματα και αλλαγές.'}" />
                         </Border>
                         <TextBlock TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0"
                                    Text="Παρακολούθηση προόδου αθλητών: μετρήσεις, ασκησιολόγια και γραφήματα προόδου, για προπονητές και αθλητές." />
@@ -1008,6 +1008,16 @@
                                 <RadioButton GroupName="theme" Content="Ανοιχτό" IsChecked="{Binding IsLightTheme, Mode=TwoWay}" />
                                 <RadioButton GroupName="theme" Content="Σκούρο" IsChecked="{Binding IsDarkTheme, Mode=TwoWay}" />
                             </StackPanel>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Λιγότερη κίνηση" />
+                                    <TextBlock Text="Οι σελίδες, οι λίστες και τα παράθυρα εμφανίζονται χωρίς κίνηση."
+                                               FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource BrandSupportBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsChecked="{Binding ReduceMotion, Mode=TwoWay}"
+                                              AutomationProperties.Name="Λιγότερη κίνηση"
+                                              OnContent="" OffContent="" VerticalAlignment="Center" />
+                            </Grid>
                         </StackPanel>
 
                         <!-- Everyone: unlock this device with a PIN -->

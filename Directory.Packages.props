@@ -6,21 +6,19 @@
   <ItemGroup>
     <!-- Avalonia packages -->
     <!-- Important: keep version in sync! -->
-    <PackageVersion Include="Avalonia" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.iOS" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Browser" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Android" Version="12.1.6" />
+    <PackageVersion Include="Avalonia" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.iOS" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Browser" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Android" Version="12.2.2" />
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <!-- Progress chart: ScottPlot's core renderer (stable; LiveCharts only had a 2.1.0-dev preview
-         for Avalonia 12). Its Avalonia control froze the browser UI thread, so the app draws the
-         rendered image itself (Views/Controls/PlotView). -->
-    <PackageVersion Include="ScottPlot" Version="5.1.59" />
-    <!-- Keep SkiaSharp.HarfBuzz on Avalonia's SkiaSharp version (3.119.4). ScottPlot only asks for
-         3.119.0, which lacks SKShaper.Shape(string, SKFont) -> "Method not found" when drawing text. -->
+    <!-- Progress chart. 2.2 is the first stable LiveCharts that runs on Avalonia 12. -->
+    <PackageVersion Include="LiveChartsCore.SkiaSharpView.Avalonia" Version="2.2.0" />
+    <!-- Keep SkiaSharp.HarfBuzz on Avalonia's SkiaSharp version (3.119.4): LiveCharts only asks for
+         2.88.9, and mixed versions fail at run time with "Method not found". -->
     <PackageVersion Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
     <PackageVersion Include="Supabase" Version="1.5.0" />

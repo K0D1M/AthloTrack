@@ -105,6 +105,17 @@ public partial class LoginViewModel : ObservableValidator
         Show(LoginStep.SignIn);
     }
 
+    /// <summary>
+    /// An email from a password manager. Not the remembered user's: this is another account, so the
+    /// card shows the email box (a password filled in just before stays).
+    /// </summary>
+    public void UseFilledEmail(string email)
+    {
+        if (IsBusy) return;
+        if (IsReturning && !string.Equals(email.Trim(), Email.Trim(), StringComparison.OrdinalIgnoreCase)) IsReturning = false;
+        Email = email;
+    }
+
     /// <summary>Keeps this email for next time; a different one forgets the previous name and photo.</summary>
     private void RememberEmail()
     {
